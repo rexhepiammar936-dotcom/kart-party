@@ -1,21 +1,36 @@
 // All gameplay tuning in one place. Units: metres, seconds, radians.
 
 export const KART = {
-  radius: 1.3,            // collision circle
+  halfLength: 1.7,        // kart is 3.4 m long...
+  bodyRadius: 0.85,       // ...modelled as two circles of this radius (front and back) for kart-kart hits
+  wallRadius: 0.8,        // how close the nose/tail/centre may get to a barrier
   maxSpeed: 30,           // m/s (108 km/h)
   accel: 16,
   brake: 32,
   reverseMax: 9,
   reverseAccel: 10,
-  drag: 0.35,             // proportional drag (1/s)
+  airDrag: 0.001,         // drag ∝ speed² (≈ 0.9 m/s² at top speed)
   rolling: 3,             // coasting deceleration (m/s²)
   offroadMaxSpeed: 13,
   offroadDrag: 2.2,
   steerRate: 2.3,         // rad/s at the speed with the best turning
   steerBestSpeed: 9,      // full turning from this speed
   steerHighSpeedFactor: 0.62, // fraction of turn rate left at max speed
-  wallBounce: 0.55,       // speed kept after hitting a wall head-on
-  bumpTransfer: 0.4,      // kart-to-kart speed exchange
+  // Grip: how fast sideways sliding dies out (1/s). Higher = more grip.
+  gripRoad: 9,
+  gripOffroad: 4,
+  gripDrift: 1.8,
+  gripCarry: 0.85,        // share of the killed sideways speed turned back into forward speed (arcade)
+  driftCarry: 0.5,
+  driftSlide: 5,          // outward push while drifting (m/s²)
+  // Collisions
+  wallRestitution: 0.25,  // rebound off barriers (0 = dead stop, 1 = full bounce)
+  wallScrape: 0.02,       // speed lost along the wall per m/s of impact
+  wallSpin: 0.15,
+  wallAlign: 0.35,        // on glancing hits, turn this share of the way to run along the wall         // spin from hitting a wall with the nose/tail
+  kartRestitution: 0.45,  // bounciness of kart-to-kart hits
+  spinFactor: 0.35,       // spin from off-centre kart-to-kart hits
+  spinDamping: 4,         // how fast collision spin dies out (1/s)
   // Drifting
   driftMinSpeed: 11,
   driftMinSteer: 0.3,

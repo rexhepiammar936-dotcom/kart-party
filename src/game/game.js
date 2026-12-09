@@ -252,7 +252,10 @@ export class Game {
       const o = this.kartObjs[i];
       o.root.position.set(k.x, k.y, k.z);
       o.root.rotation.y = k.visYaw;
-      o.body.rotation.x = -Math.atan(k.slope * (Math.sin(k.heading) * this.track.tx[Math.max(0, k.hint)] + Math.cos(k.heading) * this.track.tz[Math.max(0, k.hint)]));
+      const hillPitch = -Math.atan(k.slope * (Math.sin(k.heading) * this.track.tx[Math.max(0, k.hint)] + Math.cos(k.heading) * this.track.tz[Math.max(0, k.hint)]));
+      o.body.rotation.x = hillPitch + k.pitch;  // hills + nose dip when braking / lift when accelerating
+      o.body.rotation.z = k.roll;               // lean in corners
+      o.body.position.y = k.hop;                // little hop on impacts and drift starts
       const lvl = k.drifting ? k.driftLevel : 0;
       o.sparks.forEach((s) => { s.visible = k.drifting; s.scale.setScalar(lvl ? 0.8 + Math.random() * 0.6 : 0.4); });
       o.sparkMat.color.set(lvl ? KART.miniTurbo[lvl - 1].color : 0xfff3c0);

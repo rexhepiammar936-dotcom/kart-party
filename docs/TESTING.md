@@ -62,6 +62,8 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Disconnect mid-race → "CPU driving" on that screen; reconnect → control back | tested (headless Chrome: phones killed mid-race, then rejoined) |
 | Rematch (Enter) and back to lobby | tested (headless Chrome) |
 | Each player gets a different kart colour | tested (headless Chrome: two phones asking for the same colour got different ones) |
+| Collisions: head-on bounce (no passing through), rear-end push, side hit on the rear spins the victim, glancing wall hit keeps speed and turns along the wall, head-on wall hit stops the kart, 4-kart start pile-up never stays overlapped | tested (unit tests in `test/physics.test.js`); how it feels: needs manual test by me |
+| Grip: sideways knocks die out fast on asphalt, slower on grass | tested (unit test) |
 | Drift sparks and mini-turbo | tested visually (screenshot shows sparks); feel: needs manual test by me |
 | Kart faces the right way, chase camera, HUD readable | tested (screenshots) |
 | FPS with 4 viewports on a typical laptop | **needs manual test by me**: press `D` during a 4-player race and read the FPS. Headless Chrome here uses software rendering, so its FPS means nothing. If it's under 60, press `[` to lower the render scale. |
