@@ -1,0 +1,89 @@
+# Architecture
+
+```
+Phones (browser controller) ──WSS──┐
+                                   ├── Cloudflare Worker ──► Room Durable Object (one per room code)
+TV computer (game page)     ──WSS──┘                    └──► Stats Durable Object (one, global)
+```
+
+## Pieces
+
+| Piece | File(s) | Job |
+|---|---|---|
+| Static site | `index.html`, `controller.html`, `admin/index.html`, `src/**` built by Vite into `dist/` | Served by Workers static assets. Static requests do **not** run the Worker and are free. |
+| Worker | `worker/index.js` | Routing only: `/ws/{CODE}` → room, `/{CODE}` → controller page, `/admin*`, `/api/config`, `/api/health`, friendly 404. |
+| Room DO | `worker/room.js` | Relay + registry for one room. Knows the TV socket and up to 4 phone slots (UUID, name, colour, connected). Forwards phone input to the TV and fans one TV broadcast out to every phone. Never simulates anything. |
+| Stats DO | `worker/stats.js` | SQLite tables: one row per UTC day, per-room summaries, live rooms, problems, network settings, failed logins. Keeps 30 days. |
+| Admin | `worker/admin.js`, `src/admin/*` | Password login (Worker secret), signed HttpOnly cookie, dashboard API, close room, edit rates. |
+| TV network client | `src/tv/room-client.js` | Creates/resumes the room, tracks players, smooths steering, sends the broadcast. Reused by the game in Phase 2. |
+| Phone send policy | `src/shared/input-sender.js` | Rate limiting, thresholds, heartbeat, sequence numbers, RTT. Shared with the simulator so measurements match real phones. |
+
+## Why the TV is the authority
+
+All physics, CPU drivers, items and race rules run in one place: the TV page. Benefits:
+
+* **One source of truth.** Four karts sharing one screen must agree exactly; with a single simulation there is nothing to reconcile.
+* **Cheap relay.** The Durable Object only forwards small messages, so it uses very little CPU and fits the free plan. A server-side simulation would run 60 times a second, cost CPU time and need every frame sent to the TV.
+* **Latency is input-only.** The TV renders its own simulation with zero delay. Only phone *input* crosses the network (one hop to Cloudflare's nearest location, one hop back to the TV).
+* **Phones stay thin.** They never get game state, only what they show (position, lap, item) a few times a second.
+
+The cost: if the TV computer disconnects, the race pauses for everyone. That's acceptable because everyone is in the same room as the TV.
+
+## Room lifecycle
+
+1. The TV page picks a random 4-letter code (alphabet `ABCDEFGHJKMNPQRSTUVWXYZ`, no I/L/O and no digits, minus a reserved list) and a secret token, saved in `sessionStorage`.
+2. It opens `wss://…/ws/{CODE}?role=tv&token=…`. If the room is empty, the Room DO creates it (copying the current network settings from Stats). If the room exists with another token and its TV is live (or gone less than 10 minutes), the reply is `code_taken` and the TV picks a new code.
+3. Phones open `wss://…/ws/{CODE}?role=phone&uuid=…&name=…&color=…`. The UUID lives in the phone's `localStorage`, so a refresh or reconnect takes back the same slot.
+4. If the TV disconnects, phones are told; the room is kept for 10 minutes (a Durable Object alarm), then closed. A TV refresh within that time resumes the same room with its players.
+5. The TV (or the admin page) can close the room; phones get `closed`.
+
+Because the Room DO uses the **Hibernation API**, it is evicted from memory when nothing happens, and idle rooms cost nothing. Everything that must survive (players, slots, state, settings) is in Durable Object storage; per-socket data is in the socket attachment.
+
+## Message protocol
+
+All messages are JSON arrays (short and easy to read). Phone → room input carries a per-phone sequence number; the TV ignores anything not newer than the last one it saw for that slot, and resets tracking when a phone (re)joins.
+
+### Phone → Room (incoming, counted for the budget)
+
+| Message | Meaning |
+|---|---|
+| `["i", seq, steer, buttons, rtt?]` | Input. `steer` is an integer −32…32 (64 levels). `buttons` bitmask: 1 accelerate, 2 brake, 4 drift, 8 item, 16 pause. `rtt` (ms) is attached to every ~10th message. |
+| `["p", name, colour]` | Change name/colour. |
+| `ping` (plain text) | Heartbeat when nothing was sent for 2 s. Answered with `pong` by the runtime's auto-response, without waking the room. |
+
+### Room → TV (outgoing, free)
+
+| Message | Meaning |
+|---|---|
+| `["hello", {code, settings, state, resumed, players}]` | Room created or resumed. |
+| `["join", slot, name, colour, reconnect]` / `["leave", slot, reason]` / `["prof", slot, name, colour]` | Lobby changes. `reason` can be `closed`, `error`, `stale` or `replaced`. |
+| `["i", slot, seq, steer, buttons]` | Forwarded input. |
+| `["cnt", total, time]` | The room's exact incoming-message counter (every ~2 s) for the debug overlay. |
+| `["err", code]` | `code_taken`, `bad_token`. |
+
+### TV → Room (incoming, counted)
+
+| Message | Meaning |
+|---|---|
+| `["b", {st, p: [[slot, ackSeq, heldMs, pos, lap, item, laps], …]}]` | **The broadcast**: one message for all phones, 3/s while racing, 1/s in the lobby (only while phones are connected). The room forwards the exact string to every phone without parsing it. |
+| `["e", slot or -1, data]` | One-off event (countdown, finish, haptic) for one phone or all. |
+| `["s", "lobby" or "racing" or "results"]` | State change (used for stats and the admin page). |
+| `["close"]` | Close the room. |
+
+### Room → Phone (outgoing, free)
+
+`["welcome", {slot, name, colour, reconnect, settings, state, tv}]`, `["b", …]`, `["e", data]`, `["tv", connected]`, `["err", "room_not_found" | "room_full" | "closed"]`, and `pong`.
+
+## Input smoothing and latency measurement
+
+* The TV interpolates each kart's steering linearly from its current value to the newest value over 100 ms (`NET_CONST.steerSmoothMs`), so 10 updates per second turn into smooth motion.
+* Round-trip latency costs no extra messages: each broadcast tells every phone the last sequence number the TV got from it (`ackSeq`) and how long the TV held it before broadcasting (`heldMs`). The phone computes `now − sendTime(ackSeq) − heldMs`. That is phone → relay → TV → relay → phone. Phone-to-TV is roughly half of it.
+
+## Dead connections
+
+* Phones: if nothing arrives (broadcast or `pong`) for 6 s, the phone reconnects with backoff (0.5 s, 1 s, 2 s … max 8 s, with jitter).
+* Room: while the TV is talking (always during a race), the room checks every second when each phone last sent anything (including auto-answered pings). A phone silent for 7 s is closed and the TV is told (`leave … stale`), so a CPU can take over.
+
+## Daily limit
+
+If a WebSocket can't be opened, the client calls `/api/health`, which pings the Stats DO. If that fails with a Cloudflare limit error, the client shows "Daily free limit reached, try again after 01:00 local time" (the local time of 00:00 UTC) instead of retrying silently.

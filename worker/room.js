@@ -1,0 +1,322 @@
+// Room Durable Object: a relay plus a registry of who is in the room. It never simulates the game.
+// Uses the WebSocket Hibernation API (ctx.acceptWebSocket) so an idle room costs nothing.
+import { DurableObject } from 'cloudflare:workers';
+import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS } from '../src/shared/config.js';
+
+const TV_GRACE_MS = 10 * 60 * 1000;   // keep the room this long after the TV disconnects
+const STATS_FLUSH_MS = 60 * 1000;     // one summary to Stats per minute, plus on close
+const COUNT_TO_TV_MS = 2000;          // send the TV the exact incoming-message counter this often (outgoing = free)
+
+function cleanName(s) {
+  const t = String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
+  return t || 'Player';
+}
+function cleanColor(c, slot) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(c)) ? String(c).toLowerCase() : PLAYER_COLORS[slot % PLAYER_COLORS.length];
+}
+
+function newCounts() {
+  return { msgs: 0, connects: 0, reconnects: 0, errors: 0, alarms: 0, internal: 0, raceMs: 0, races: 0, peakPlayers: 0, rttSum: 0, rttN: 0 };
+}
+
+export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    this.room = null;
+    this.counts = newCounts();
+    this.totalMsgs = 0;        // since this instance woke (exact counter shown on the TV)
+    this.lastFlush = Date.now();
+    this.lastCountToTv = 0;
+    this.lastStaleCheck = 0;
+    this.lastSeen = new Map(); // ws -> ms of last real message (auto-responses tracked by the runtime)
+    this.racingSince = 0;
+    ctx.blockConcurrencyWhile(async () => {
+      this.room = (await ctx.storage.get('room')) || null;
+      if (this.room?.state === 'racing') this.racingSince = Date.now();
+    });
+  }
+
+  async save() { await this.ctx.storage.put('room', this.room); }
+
+  stats() { return this.env.STATS.get(this.env.STATS.idFromName('global')); }
+
+  tv() { return this.ctx.getWebSockets('tv').find((w) => w.readyState === 1) || null; } // ignore a socket that is closing
+  phones() { return this.ctx.getWebSockets('phone'); }
+
+  sendTv(arr) {
+    const tv = this.tv();
+    if (tv) try { tv.send(JSON.stringify(arr)); } catch {}
+  }
+  sendPhones(str) {
+    for (const ws of this.phones()) try { ws.send(str); } catch {}
+  }
+
+  connectedCount() {
+    return this.room ? this.room.players.filter((p) => p && p.connected).length : 0;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const code = request.headers.get('X-Room-Code');
+
+    if (url.pathname === '/internal/close') {
+      this.counts.internal++;
+      await this.closeRoom('closed_by_admin');
+      return Response.json({ ok: true });
+    }
+
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
+
+    const role = url.searchParams.get('role');
+    this.counts.connects++;
+    if (role === 'tv') return this.connectTv(code, url.searchParams.get('token') || '');
+    if (role === 'phone') return this.connectPhone(code, url.searchParams);
+    return new Response('Bad role', { status: 400 });
+  }
+
+  // Reply with one error message then close, without keeping the socket.
+  rejectSocket(errorCode) {
+    const pair = new WebSocketPair();
+    pair[1].accept();
+    pair[1].send(JSON.stringify(['err', errorCode]));
+    pair[1].close(4004, errorCode);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async connectTv(code, token) {
+    if (!token || token.length < 16) return this.rejectSocket('bad_token');
+    const existingTv = this.tv();
+    if (this.room && this.room.tvToken !== token) {
+      const tvGoneLong = !existingTv && Date.now() - (this.room.tvLeftAt || 0) > TV_GRACE_MS;
+      if (!tvGoneLong) return this.rejectSocket('code_taken');
+      await this.wipe();
+    }
+    let created = false;
+    if (!this.room) {
+      let settings;
+      try { settings = await this.stats().getSettings(); } catch (e) { settings = null; }
+      this.room = {
+        code, tvToken: token, createdAt: Date.now(), settings, state: 'lobby',
+        players: new Array(MAX_PLAYERS).fill(null), tvLeftAt: 0,
+      };
+      created = true;
+      await this.save();
+    }
+    for (const old of this.ctx.getWebSockets('tv')) try { old.close(4001, 'replaced'); } catch {}
+
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ['tv']);
+    pair[1].serializeAttachment({ role: 'tv' });
+    this.room.tvLeftAt = 0;
+    await this.save();
+    await this.ctx.storage.deleteAlarm();
+
+    pair[1].send(JSON.stringify(['hello', {
+      code, settings: this.room.settings, state: this.room.state, resumed: !created,
+      players: this.room.players.map((p) => p && { name: p.name, color: p.color, connected: p.connected }),
+    }]));
+    this.sendPhones(JSON.stringify(['tv', true]));
+    if (created) this.ctx.waitUntil(this.stats().event('room_created', code, '').catch(() => {}));
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async connectPhone(code, params) {
+    if (!this.room) return this.rejectSocket('room_not_found');
+    const uuid = String(params.get('uuid') || '').slice(0, 64);
+    if (uuid.length < 8) return this.rejectSocket('bad_uuid');
+    const players = this.room.players;
+
+    let slot = players.findIndex((p) => p && p.uuid === uuid);
+    const reconnect = slot >= 0;
+    if (!reconnect) slot = players.findIndex((p) => !p);
+    if (slot < 0 && this.room.state === 'lobby') {
+      // In the lobby a new person may take over the slot of someone who left.
+      slot = players.findIndex((p) => p && !p.connected);
+    }
+    if (slot < 0) return this.rejectSocket('room_full');
+
+    const prev = players[slot];
+    const name = cleanName(params.get('name') || prev?.name);
+    const color = cleanColor(params.get('color') || prev?.color, slot);
+    const connId = crypto.randomUUID();
+    players[slot] = { uuid, name, color, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
+    if (reconnect) this.counts.reconnects++;
+    this.counts.peakPlayers = Math.max(this.counts.peakPlayers, this.connectedCount());
+    await this.save();
+
+    // Close any older socket for this slot (e.g. refresh before the old one timed out).
+    for (const old of this.ctx.getWebSockets('s' + slot)) try { old.close(4001, 'replaced'); } catch {}
+
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ['phone', 's' + slot]);
+    pair[1].serializeAttachment({ role: 'phone', slot, connId });
+    this.lastSeen.set(pair[1], Date.now());
+    pair[1].send(JSON.stringify(['welcome', {
+      slot, name, color, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
+    }]));
+    this.sendTv(['join', slot, name, color, reconnect]);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws, message) {
+    this.counts.msgs++;
+    this.totalMsgs++;
+    const now = Date.now();
+    if (!this.room) { try { ws.close(4004, 'room_not_found'); } catch {} return; }
+    const att = ws.deserializeAttachment() || {};
+
+    if (att.role === 'phone') {
+      this.lastSeen.set(ws, now);
+      let m;
+      try { m = JSON.parse(message); } catch { return; }
+      if (!Array.isArray(m)) return;
+      const p = this.room.players[att.slot];
+      if (!p || p.connId !== att.connId) return; // stale socket
+      if (m[0] === 'i') {
+        // ['i', seq, steer, buttons, rtt?]  ->  TV gets ['i', slot, seq, steer, buttons]
+        this.sendTv(['i', att.slot, m[1] | 0, m[2] | 0, m[3] | 0]);
+        const rtt = Number(m[4]);
+        if (rtt > 0 && rtt < 10000) { this.counts.rttSum += rtt; this.counts.rttN++; }
+      } else if (m[0] === 'p') {
+        p.name = cleanName(m[1]);
+        p.color = cleanColor(m[2], att.slot);
+        await this.save();
+        this.sendTv(['prof', att.slot, p.name, p.color]);
+      }
+    } else if (att.role === 'tv') {
+      const str = typeof message === 'string' ? message : '';
+      if (str.startsWith('["b"')) {
+        this.sendPhones(str); // one TV message fans out to every phone (outgoing messages are free)
+      } else {
+        let m;
+        try { m = JSON.parse(str); } catch { return; }
+        if (m[0] === 'e') {
+          const out = JSON.stringify(['e', m[2]]);
+          if (m[1] === -1) this.sendPhones(out);
+          else for (const w of this.ctx.getWebSockets('s' + m[1])) try { w.send(out); } catch {}
+        } else if (m[0] === 's') {
+          await this.setState(String(m[1]));
+        } else if (m[0] === 'close') {
+          await this.closeRoom('closed_by_tv');
+          return;
+        }
+      }
+      if (now - this.lastStaleCheck > 1000) { this.lastStaleCheck = now; this.checkStale(now); }
+    }
+
+    if (now - this.lastCountToTv > COUNT_TO_TV_MS) {
+      this.lastCountToTv = now;
+      this.sendTv(['cnt', this.totalMsgs, now]);
+    }
+    if (now - this.lastFlush > STATS_FLUSH_MS) this.ctx.waitUntil(this.flushStats(false));
+  }
+
+  checkStale(now) {
+    for (const ws of this.phones()) {
+      const auto = ws.getWebSocketAutoResponseTimestamp?.()?.getTime?.() || 0;
+      const seen = Math.max(this.lastSeen.get(ws) || 0, auto);
+      if (seen && now - seen > NET_CONST.staleMs) {
+        try { ws.close(4008, 'stale'); } catch {}
+        this.handleGone(ws, 'stale');
+      } else if (!seen) {
+        this.lastSeen.set(ws, now); // woke from hibernation: start timing now
+      }
+    }
+  }
+
+  async setState(state) {
+    if (!['lobby', 'racing', 'results'].includes(state) || !this.room) return;
+    const prev = this.room.state;
+    if (prev === state) return;
+    const now = Date.now();
+    if (prev === 'racing' && this.racingSince) { this.counts.raceMs += now - this.racingSince; this.racingSince = 0; }
+    if (state === 'racing') this.racingSince = now;
+    if (prev === 'racing' && state === 'results') this.counts.races++;
+    this.room.state = state;
+    await this.save();
+    this.ctx.waitUntil(this.flushStats(false)); // state changes are rare; keep the admin page current
+  }
+
+  async handleGone(ws, reason) {
+    const att = ws.deserializeAttachment() || {};
+    this.lastSeen.delete(ws);
+    if (!this.room) return;
+    if (att.role === 'phone') {
+      const p = this.room.players[att.slot];
+      if (!p || p.connId !== att.connId || !p.connected) return; // already replaced
+      p.connected = false;
+      await this.save();
+      this.sendTv(['leave', att.slot, reason]);
+    } else if (att.role === 'tv') {
+      if (this.tv() && this.tv() !== ws) return;
+      this.room.tvLeftAt = Date.now();
+      if (this.room.state === 'racing') await this.setState('lobby');
+      await this.save();
+      this.sendPhones(JSON.stringify(['tv', false]));
+      await this.ctx.storage.setAlarm(Date.now() + TV_GRACE_MS);
+      this.ctx.waitUntil(this.flushStats(false));
+    }
+  }
+
+  async webSocketClose(ws, code, reason) {
+    try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch {}
+    await this.handleGone(ws, code === 4001 ? 'replaced' : 'closed');
+  }
+
+  async webSocketError(ws) {
+    this.counts.errors++;
+    await this.handleGone(ws, 'error');
+  }
+
+  async alarm() {
+    this.counts.alarms++;
+    if (!this.room) return;
+    if (!this.tv() && Date.now() - (this.room.tvLeftAt || 0) >= TV_GRACE_MS - 1000) {
+      await this.closeRoom('expired');
+    }
+  }
+
+  summary(closed) {
+    const now = Date.now();
+    const c = this.counts;
+    const raceMs = c.raceMs + (this.racingSince ? now - this.racingSince : 0);
+    const span = Math.max(1, (now - this.lastFlush) / 1000);
+    return {
+      code: this.room?.code, closed, state: this.room?.state || 'closed', createdAt: this.room?.createdAt,
+      msgs: c.msgs, otherRequests: c.connects + c.alarms + c.internal,
+      reconnects: c.reconnects, errors: c.errors, raceMs, races: c.races,
+      peakPlayers: Math.max(c.peakPlayers, this.connectedCount()),
+      connected: this.connectedCount(), msgsPerSec: c.msgs / span,
+      latencyMs: c.rttN ? Math.round(c.rttSum / c.rttN) : null,
+      players: (this.room?.players || []).map((p, i) => p && { slot: i, name: p.name, connected: p.connected }).filter(Boolean),
+      tvConnected: !!this.tv(), raceStartedAt: this.racingSince || null, settings: this.room?.settings || null,
+    };
+  }
+
+  async flushStats(closed) {
+    if (!this.room) return;
+    const s = this.summary(closed);
+    this.counts = newCounts();
+    if (this.racingSince) this.racingSince = Date.now();
+    this.lastFlush = Date.now();
+    try { await this.stats().report(s); } catch (e) { /* stats unavailable (e.g. daily limit): drop this minute */ }
+  }
+
+  async wipe() {
+    this.room = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  async closeRoom(reason) {
+    if (!this.room) return;
+    await this.setState('lobby');
+    await this.flushStats(true);
+    const msg = JSON.stringify(['err', 'closed']);
+    for (const ws of this.ctx.getWebSockets()) {
+      try { ws.send(msg); ws.close(4010, reason); } catch {}
+    }
+    await this.wipe();
+  }
+}

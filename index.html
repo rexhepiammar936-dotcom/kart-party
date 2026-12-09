@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23ffcc33%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%226%22 fill=%22%23141a2e%22/%3E%3C/svg%3E" />
+  <title>Kart Party</title>
+  <link rel="stylesheet" href="/src/tv/tv.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <h1 class="logo">Kart<span>Party</span></h1>
+      <div id="conn" class="conn">Connecting…</div>
+    </header>
+
+    <main class="lobby">
+      <section class="join">
+        <p class="join-hint">Scan with your phone to join</p>
+        <div id="qr" class="qr" aria-label="QR code to join"></div>
+        <div class="code-label">Room code</div>
+        <div id="code" class="code">····</div>
+        <div id="joinUrl" class="join-url"></div>
+        <div id="urlWarn" class="warn" hidden></div>
+      </section>
+
+      <section class="slots" id="slots"></section>
+    </main>
+
+    <footer class="bottom">
+      <button id="netTest" class="btn">Start network test</button>
+      <span class="hint">Phones on any network can join. Press <kbd>D</kbd> to toggle the debug overlay.</span>
+    </footer>
+
+    <div id="banner" class="banner" hidden></div>
+    <div id="debug" class="debug"></div>
+  </div>
+  <script type="module" src="/src/tv/main.js"></script>
+</body>
+</html>

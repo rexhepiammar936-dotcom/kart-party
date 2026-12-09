@@ -1,0 +1,25 @@
+{
+  "name": "kart-party",
+  "version": "0.1.0",
+  "description": "Phone-controlled 4-player split-screen kart racer (Three.js + Cloudflare Workers free plan)",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "vite build",
+    "preview": "vite build && wrangler dev",
+    "deploy": "vite build && wrangler deploy",
+    "sim": "node scripts/sim-phones.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "vite": "^8.4.2",
+    "wrangler": "^4.172.1",
+    "ws": "^8.23.1"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0"
+  },
+  "private": true,
+  "type": "module"
+}

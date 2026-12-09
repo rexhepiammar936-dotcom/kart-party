@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { wheelAngle, angleToSteer } from '../src/controller/tilt.js';
+import { InputSender, quantiseSteer } from '../src/shared/input-sender.js';
+import { projectedHours, worstCaseRate, DEFAULT_NET, clampNet, ROOM_CODE_RE } from '../src/shared/config.js';
+
+test('room code alphabet excludes confusing characters', () => {
+  assert.ok(ROOM_CODE_RE.test('ABCD'));
+  for (const bad of ['ABCO', 'AB1D', 'ILAB', 'abcd', 'ABCDE', 'AB0D']) assert.ok(!ROOM_CODE_RE.test(bad), bad);
+});
+
+test('tilt: upright landscape phone reads 0°, wheel turns have the right sign', () => {
+  // Landscape (screen angle 90): device +x is screen-up. Upright phone: beta 0, gamma -90.
+  assert.ok(Math.abs(wheelAngle(0, -90, 90)) < 1e-6);
+  // Turn clockwise (right) by ~20°: the device top (on the left) rises, world-up gains a device +y part -> beta positive.
+  assert.ok(wheelAngle(20, -90, 90) > 15);
+  assert.ok(wheelAngle(-20, -90, 90) < -15);
+  // Other landscape direction (270): device -x is screen-up. Upright: gamma +90.
+  assert.ok(Math.abs(wheelAngle(0, 90, 270)) < 1e-6);
+  // Here the device top is on the right, so turning right lowers it -> beta negative.
+  assert.ok(wheelAngle(-20, 90, 270) > 15);
+  // Tilted back 45° (lying more flat) still gives a sensible reading.
+  assert.ok(Math.abs(wheelAngle(0, -45, 90)) < 1e-6);
+  // Flat on a table: no usable reading.
+  assert.equal(wheelAngle(0, 0, 90), null);
+});
+
+test('angleToSteer: dead zone, sensitivity, clamp', () => {
+  assert.equal(angleToSteer(2, 0, 1, 3), 0);
+  assert.equal(angleToSteer(90, 0, 1, 3), 1);
+  assert.equal(angleToSteer(-90, 0, 1, 3), -1);
+  assert.ok(angleToSteer(10, 0, 2, 0) > angleToSteer(10, 0, 1, 0));
+  assert.ok(Math.abs(angleToSteer(10, 10, 1, 0)) < 1e-9); // calibration offset
+});
+
+function fakeClock() { let t = 0; return { now: () => t, advance: (ms) => { t += ms; } }; }
+
+test('InputSender: noisy steering is capped at steerHz', () => {
+  const clk = fakeClock(); const out = [];
+  const s = new InputSender({ net: DEFAULT_NET, send: (m) => out.push(m), now: clk.now });
+  for (let i = 0; i < 500; i++) { s.setSteer(Math.sin(i / 3)); s.tick(); clk.advance(20); } // 10 s
+  const n = out.filter((m) => m !== 'ping').length;
+  assert.ok(n <= 10 * 10 + 10, `sent ${n}`); // 10 Hz + initial burst allowance
+  assert.ok(n >= 80, `sent ${n}`);
+});
+
+test('InputSender: unchanged steering sends only heartbeats', () => {
+  const clk = fakeClock(); const out = [];
+  const s = new InputSender({ net: DEFAULT_NET, send: (m) => out.push(m), now: clk.now });
+  s.setSteer(0.3);
+  for (let i = 0; i < 500; i++) { s.tick(); clk.advance(20); } // 10 s
+  assert.equal(out.filter((m) => m !== 'ping').length, 1);
+  assert.ok(out.filter((m) => m === 'ping').length >= 4);
+});
+
+test('InputSender: buttons are sent immediately with current steering', () => {
+  const clk = fakeClock(); const out = [];
+  const s = new InputSender({ net: DEFAULT_NET, send: (m) => out.push(m), now: clk.now });
+  s.setSteer(-0.5);
+  s.setButtons(5);
+  const m = JSON.parse(out[0]);
+  assert.deepEqual([m[0], m[2], m[3]], ['i', quantiseSteer(-0.5), 5]);
+  s.setButtons(4); s.setButtons(5); s.setButtons(4);
+  assert.equal(out.length, 4); // never delayed
+});
+
+test('InputSender: seq numbers increase', () => {
+  const clk = fakeClock(); const out = [];
+  const s = new InputSender({ net: DEFAULT_NET, send: (m) => out.push(m), now: clk.now });
+  s.setButtons(1); s.setButtons(0); s.setButtons(1);
+  const seqs = out.map((x) => JSON.parse(x)[1]);
+  assert.deepEqual(seqs, [1, 2, 3]);
+});
+
+test('budget maths: default settings meet 10 hours even in the worst case', () => {
+  assert.equal(worstCaseRate(DEFAULT_NET), 43);
+  assert.ok(projectedHours(43) >= 10, String(projectedHours(43)));
+  assert.ok(projectedHours(50) >= 10, String(projectedHours(50)));
+});
+
+test('clampNet keeps admin settings in safe ranges', () => {
+  assert.deepEqual(clampNet({ steerHz: 99, steerThreshold: 0, tvHz: 'x' }), { steerHz: 10, steerThreshold: 1, tvHz: 3 });
+});

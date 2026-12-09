@@ -1,0 +1,111 @@
+import { SAFE_RANGES, projectedHours, worstCaseRate } from '../shared/config.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const fmt = (n, d = 0) => (n == null || !Number.isFinite(n) ? '—' : n.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }));
+const hrs = (ms) => fmt(ms / 3600000, 2) + ' h';
+const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+const time = (ms) => new Date(ms).toLocaleString();
+
+async function api(path, body) {
+  const r = await fetch('/admin/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  if (r.status === 401) { location.reload(); throw new Error('unauthorized'); }
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+let settingsLoaded = false;
+
+function render(d) {
+  const t = d.today;
+  $('day').textContent = d.day;
+  $('updated').textContent = 'Updated ' + new Date(d.now).toLocaleTimeString();
+
+  const pct = Math.min(100, t.pct);
+  $('bar').style.width = pct + '%';
+  $('bar').className = pct > 90 ? 'bad' : pct > 70 ? 'warn' : '';
+  const reset = new Date(Date.UTC(new Date(d.now).getUTCFullYear(), new Date(d.now).getUTCMonth(), new Date(d.now).getUTCDate() + 1));
+  const untilMs = reset - d.now;
+  $('budget').innerHTML =
+    stat(fmt(t.pct, 1) + ' %', 'of the daily Durable Objects request limit') +
+    stat(fmt(t.usedRequests) + ' / ' + fmt(d.limits.doRequestsPerDay), 'DO requests used (estimate)') +
+    stat(fmt(t.msgs), 'incoming WebSocket messages (20 = 1 request)') +
+    stat(fmt(t.hoursLeft, 1) + ' h', `4-player racing left today (at ${fmt(t.rateUsed, 1)} msg/s, ${t.rateMeasured ? 'measured today' : 'worst case for current settings'})`) +
+    stat(reset.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), `daily reset (00:00 UTC) in ${Math.floor(untilMs / 3600000)} h ${Math.floor(untilMs / 60000) % 60} min, your local time`) +
+    stat(t.limit_hit ? '<span class="off">Yes</span>' : '<span class="on">No</span>', 'free limit hit today');
+
+  $('play').innerHTML =
+    stat(hrs(t.race_ms), 'racing played') + stat(fmt(t.races), 'races finished') +
+    stat(fmt(t.rooms), 'rooms created') + stat(fmt(t.peak_players), 'peak simultaneous players');
+
+  $('live').innerHTML = d.live.length ? d.live.map((r) => `
+    <div class="room">
+      <h3>${esc(r.code)} <span class="pill">${esc(r.state)}</span>
+        <span class="${r.tvConnected ? 'on' : 'off'}">TV ${r.tvConnected ? 'connected' : 'disconnected'}</span>
+        <button class="danger" data-close="${esc(r.code)}">Close room</button></h3>
+      <div class="muted">Players: ${r.players.length ? r.players.map((p) => `<span class="${p.connected ? 'on' : 'off'}">${esc(p.name)} (${p.connected ? 'connected' : 'disconnected'})</span>`).join(', ') : 'none'}</div>
+      <div class="muted">Race time: ${r.raceStartedAt ? fmt((d.now - r.raceStartedAt) / 1000) + ' s (current race)' : '—'} ·
+        ${fmt(r.msgsPerSec, 1)} incoming msg/s · avg phone→TV→phone latency ${r.latencyMs == null ? '—' : r.latencyMs + ' ms'} ·
+        reported ${fmt((d.now - r.updated) / 1000)} s ago</div>
+    </div>`).join('') : '<p class="muted">No active rooms. (Rooms report once a minute, so a new room can take up to a minute to appear.)</p>';
+
+  // 30-day chart: % of free budget per day.
+  const hist = [...d.history].reverse();
+  const w = 600, h = 140, bw = w / 30;
+  $('chart').innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Percent of free budget per day">
+    <line x1="0" x2="${w}" y1="${h * 0.1}" y2="${h * 0.1}" stroke="#d33" stroke-dasharray="4 3"/>
+    ${hist.map((r, i) => {
+      const bh = Math.min(1, r.pct / 100) * h * 0.9;
+      return `<rect x="${i * bw + 2}" y="${h - bh}" width="${bw - 4}" height="${bh}" fill="${r.limit_hit ? '#d33' : '#2e9e57'}"><title>${r.day}: ${fmt(r.pct, 1)} %</title></rect>`;
+    }).join('')}</svg><div class="muted">Bars: % of the daily free request limit (red dashed line = 100 %).</div>`;
+
+  $('history').innerHTML = '<tr><th>Day (UTC)</th><th>Messages</th><th>% of free budget</th><th>Hours played</th><th>Races</th><th>Rooms</th><th>Limit hit</th></tr>' +
+    d.history.map((r) => `<tr><td>${r.day}</td><td>${fmt(r.msgs)}</td><td>${fmt(r.pct, 1)} %</td><td>${hrs(r.race_ms)}</td><td>${r.races}</td><td>${r.rooms}</td><td>${r.limit_hit ? '<b class="off">yes</b>' : 'no'}</td></tr>`).join('');
+
+  $('problems').innerHTML = d.problems.length
+    ? '<tr><th>Time</th><th>Room</th><th>Problem</th><th>Detail</th></tr>' + d.problems.map((p) => `<tr><td>${time(p.ts)}</td><td>${esc(p.code)}</td><td>${esc(p.kind)}</td><td>${esc(p.detail)}</td></tr>`).join('')
+    : '<tr><td class="muted">No problems recorded in the last 30 days.</td></tr>';
+
+  if (!settingsLoaded) {
+    settingsLoaded = true;
+    const f = $('settingsForm');
+    for (const [k, [lo, hi]] of Object.entries(SAFE_RANGES)) { f[k].min = lo; f[k].max = hi; f[k].value = d.settings[k]; }
+    updateProj();
+  }
+}
+
+function updateProj() {
+  const f = $('settingsForm');
+  const net = { steerHz: +f.steerHz.value, steerThreshold: +f.steerThreshold.value, tvHz: +f.tvHz.value };
+  const r = worstCaseRate(net);
+  const h = projectedHours(r);
+  $('proj').innerHTML = `Worst case with 4 phones: <b>${r} msg/s</b> → <b class="${h >= 10 ? 'on' : 'off'}">${fmt(h, 1)} hours/day</b> of racing.`;
+}
+$('settingsForm').addEventListener('input', updateProj);
+$('settingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    const r = await api('settings', { steerHz: +f.steerHz.value, steerThreshold: +f.steerThreshold.value, tvHz: +f.tvHz.value });
+    for (const k of Object.keys(r.settings)) f[k].value = r.settings[k];
+    $('saveMsg').textContent = 'Saved. New rooms will use these values.';
+    updateProj();
+  } catch (err) { $('saveMsg').textContent = 'Could not save: ' + err.message; }
+});
+
+document.addEventListener('click', async (e) => {
+  const code = e.target?.dataset?.close;
+  if (!code) return;
+  if (!confirm(`Close room ${code}? Everyone in it will be disconnected.`)) return;
+  try { await api('close', { code }); refresh(); } catch (err) { alert('Could not close the room: ' + err.message); }
+});
+
+async function refresh() {
+  try { render(await api('dashboard')); }
+  catch (err) { $('updated').textContent = 'Could not load: ' + err.message; }
+}
+
+// Refresh every 30 s, only while the tab is visible.
+refresh();
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });

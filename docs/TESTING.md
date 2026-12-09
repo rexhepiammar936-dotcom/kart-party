@@ -1,0 +1,62 @@
+# Testing checklist
+
+Statuses: **tested (how)** · **needs manual test by me** (needs real phones, a real TV or the deployed site) · **not built yet (Phase N)**.
+
+Automated checks you can rerun:
+
+```bash
+npm test                                   # 11 unit tests
+npm run dev                                # then, in another terminal:
+npm run sim -- --test                      # 23 protocol tests with 4 simulated phones + simulated TV
+npm run sim -- --budget --minutes 5        # budget measurement
+```
+
+## Phase 1 (networking, controller, admin)
+
+| Test | Status |
+|---|---|
+| Vite build + Worker + Durable Objects run locally with `wrangler dev` | tested (build + `wrangler dev`, all routes checked with curl) |
+| Routing: `/` TV, `/ABCD` and `/abcd` controller, `/PLAY` (reserved) and `/AB1D` → 404, unknown path → friendly 404 | tested (curl) |
+| TV creates a room, 4-letter code without I/L/O/digits, QR drawn locally with the public URL | tested (headless Chrome: code + SVG QR present; unit test for alphabet) |
+| QR uses `PUBLIC_URL`, never a local IP; warning on TV when the address is local | tested (headless Chrome shows the warning on localhost) |
+| 4 phones join, appear on the TV with names and colours | tested (simulator: 4 joins with names) + tested (headless Chrome phone: name and colour shown on TV) |
+| 5th phone is refused (`room_full`) | tested (simulator) |
+| Unknown room → "Room not found, check the code on the TV" | tested (simulator + headless Chrome) |
+| Input from 4 phones shown live on TV debug bars (steering raw and smoothed, buttons, seq, msg/s) | tested (simulator for 4 phones; headless Chrome: gas+drift lit, full-right steering bar, released correctly) |
+| Buttons sent immediately with steering; steering ≤ 10/s and only on change; heartbeat on silence | tested (unit tests with a fake clock) |
+| Old/duplicate sequence numbers ignored; seq tracking reset on rejoin | tested (unit tests on the real TV client code) |
+| TV smooths steering over 100 ms | tested (unit test) |
+| Reconnect with the same UUID takes back the same slot | tested (simulator) |
+| Page refresh mid-session: same slot, old socket replaced | tested (simulator + headless Chrome reload) |
+| Phone whose network dies silently is detected and dropped | tested (simulator: detected after 7.8 s) |
+| TV refresh keeps the same room and players; phones told TV left/returned | tested (simulator) |
+| Name/colour change from the phone (sanitised) | tested (simulator + headless Chrome) |
+| TV event (haptic) reaches only the targeted phone | tested (simulator). Real vibration: needs manual test by me (Android) |
+| Code collision → TV picks another code | tested (simulator) |
+| Closing a room (by TV or admin) notifies phones; TV opens a fresh room after an admin close | tested (simulator + headless Chrome) |
+| Portrait → "Turn your phone sideways" prompt | tested (headless Chrome, portrait viewport) |
+| Touch steering; automatic switch when sensors are missing | tested (headless Chrome: switched to touch with an explanation) |
+| Tilt maths (both landscape directions, tilted back, flat) | tested (unit tests) |
+| Tilt steering on Android Chrome | **needs manual test by me** |
+| Tilt + permission flow on iOS Safari (allow and deny) | **needs manual test by me** |
+| Screen stays awake (Wake Lock) | **needs manual test by me** |
+| Settings saved in localStorage (mode, sensitivity, dead zone, auto-accelerate, vibration) | tested indirectly (headless Chrome rejoin kept the name); real phone: needs manual test by me |
+| Daily-limit message | tested partly: message text and the `/api/health` path checked; a real limit hit can't be produced on purpose without using up a day's quota |
+| Budget: ≤ 50 msg/s during a 4-player race, ≥ 10 h/day | tested (simulator, 6 min realistic: 24.6 msg/s = 21.1 h; 5 min worst case: 42.4 msg/s = 12.6 h). On the deployed site with real phones: **needs manual test by me** |
+| Admin: login works, wrong password rejected, rate-limited after 5 failures | tested (curl + headless Chrome; HttpOnly + Secure cookie checked) |
+| Admin: numbers match the simulator / TV overlay | tested (22,130 msgs, 0.18 h racing, 2 races, matching the runs) |
+| Admin: numbers roughly match the Cloudflare dashboard | **needs manual test by me** (after deploying) |
+| Admin: close room works; changed rates apply to new rooms only | tested (headless Chrome: old room kept 10 Hz, new room got 8 Hz) |
+| Deployed on Cloudflare, phone on mobile data with TV on Wi-Fi | **needs manual test by me** (needs your Cloudflare account; see docs/DEPLOY.md) |
+| Input latency over real networks (Wi-Fi and mobile data) | **needs manual test by me**. The phone shows the round trip in its top bar; the admin page shows the room average. Locally: ~5.6 ms (no real network) |
+
+## Later phases
+
+| Test | Status |
+|---|---|
+| 1 human + 3 CPU; 2 humans + 2 CPU; 4 humans | not built yet (Phase 2) |
+| Disconnect mid-race → CPU takes over, reconnect gives control back | not built yet (Phase 2); the network side (leave/rejoin events, same slot) is done and tested |
+| FPS with 4 viewports | not built yet (Phase 2) |
+| Steering feels smooth at 10 Hz; buttons react instantly | network side tested; feel in a race: Phase 2, needs manual test by me |
+| Items, sounds, particles, leaderboard | not built yet (Phase 3) |
+| Menus, more tracks and karts | not built yet (Phase 4) |

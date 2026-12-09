@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%23ffcc33%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%226%22 fill=%22%23141a2e%22/%3E%3C/svg%3E" />
+  <title>Kart Party admin</title>
+  <link rel="stylesheet" href="/src/admin/admin.css" />
+</head>
+<body>
+  <header>
+    <h1>Kart Party admin</h1>
+    <span id="updated" class="muted"></span>
+    <form method="post" action="/admin/logout"><button class="ghost">Log out</button></form>
+  </header>
+  <p class="note">All figures are <b>the game's own estimate</b>, counted by the rooms themselves. The official numbers are in the
+    <a href="https://dash.cloudflare.com/?to=/:account/workers/durable-objects" target="_blank" rel="noopener">Cloudflare dashboard</a>
+    (Workers &amp; Pages → Durable Objects → select the namespace → Metrics; account-wide usage is under Workers &amp; Pages → Overview).</p>
+
+  <section class="card">
+    <h2>Free-plan budget today (UTC day <span id="day"></span>)</h2>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="grid" id="budget"></div>
+  </section>
+
+  <section class="card">
+    <h2>Today's play</h2>
+    <div class="grid" id="play"></div>
+  </section>
+
+  <section class="card">
+    <h2>Live now</h2>
+    <div id="live"></div>
+  </section>
+
+  <section class="card">
+    <h2>Last 30 days</h2>
+    <div id="chart" class="chart"></div>
+    <div class="scroll"><table id="history"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Problems</h2>
+    <div class="scroll"><table id="problems"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Network settings</h2>
+    <p class="muted">New rooms use these values; running rooms keep theirs.</p>
+    <form id="settingsForm" class="settings">
+      <label>Steering Hz (max per phone) <input type="number" name="steerHz" required /></label>
+      <label>Steering change threshold (of 64 steps) <input type="number" name="steerThreshold" required /></label>
+      <label>TV broadcast Hz <input type="number" name="tvHz" required /></label>
+      <div id="proj" class="muted"></div>
+      <button type="submit">Save settings</button>
+      <span id="saveMsg" class="muted"></span>
+    </form>
+  </section>
+  <script type="module" src="/src/admin/main.js"></script>
+</body>
+</html>

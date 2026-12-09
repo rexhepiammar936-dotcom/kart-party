@@ -1,0 +1,30 @@
+body { font: 15px/1.45 system-ui, sans-serif; background: #f4f5f7; color: #222; margin: 0; padding: 12px; max-width: 1100px; margin-inline: auto; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+header h1 { font-size: 22px; margin: 8px 0; flex: 1; }
+.muted { color: #667; font-size: 13px; }
+.note { background: #fff8e1; border: 1px solid #f0d98c; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.card { background: #fff; border-radius: 10px; padding: 14px 16px; margin: 12px 0; box-shadow: 0 1px 4px #0001; }
+.card h2 { font-size: 17px; margin: 0 0 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.stat { background: #f6f7fa; border-radius: 8px; padding: 8px 10px; }
+.stat b { display: block; font-size: 20px; }
+.stat span { font-size: 12px; color: #667; }
+.progress { height: 18px; background: #e5e7ee; border-radius: 9px; overflow: hidden; margin-bottom: 10px; }
+.progress div { height: 100%; background: #2e9e57; width: 0; transition: width .3s; }
+.progress div.warn { background: #e0a020; }
+.progress div.bad { background: #d33; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eee; white-space: nowrap; }
+th { color: #556; font-weight: 600; }
+.scroll { overflow-x: auto; }
+.chart svg { width: 100%; height: 140px; display: block; }
+.room { border: 1px solid #e3e5ec; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.room h3 { margin: 0 0 4px; font-size: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pill { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: #e8eefc; color: #2457c5; }
+.on { color: #2e9e57; } .off { color: #b33; }
+button { font: inherit; background: #2457c5; color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+button.ghost { background: transparent; color: #2457c5; border: 1px solid #2457c5; }
+button.danger { background: #c33; }
+.settings { display: grid; gap: 8px; max-width: 420px; }
+.settings label { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.settings input { width: 90px; font: inherit; padding: 5px; }

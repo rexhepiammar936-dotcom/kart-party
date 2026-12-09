@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kart-party",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    // Only these paths run the Worker first. Everything else is a free static-asset request,
+    // and the Worker only sees it if no file matches (room codes, unknown paths).
+    "run_worker_first": ["/ws/*", "/api/*", "/admin*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "STATS", "class_name": "Stats" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room", "Stats"] }
+  ],
+  "vars": {
+    // Public address used in the QR code. Set it to your workers.dev URL (or custom domain), no trailing slash.
+    // Leave empty to use the address the TV page was opened with.
+    "PUBLIC_URL": ""
+  },
+  "observability": { "enabled": false }
+}
