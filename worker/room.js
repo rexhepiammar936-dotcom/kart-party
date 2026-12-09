@@ -15,6 +15,13 @@ function cleanColor(c, slot) {
   return /^#[0-9a-fA-F]{6}$/.test(String(c)) ? String(c).toLowerCase() : PLAYER_COLORS[slot % PLAYER_COLORS.length];
 }
 
+// Each player in a room gets a different colour: a taken colour is swapped for the first free one.
+function uniqueColor(players, slot, wanted) {
+  const taken = new Set(players.map((p, i) => (p && i !== slot ? p.color : null)).filter(Boolean));
+  if (!taken.has(wanted)) return wanted;
+  return PLAYER_COLORS.find((c) => !taken.has(c)) || wanted;
+}
+
 function newCounts() {
   return { msgs: 0, connects: 0, reconnects: 0, errors: 0, alarms: 0, internal: 0, raceMs: 0, races: 0, peakPlayers: 0, rttSum: 0, rttN: 0 };
 }
@@ -138,7 +145,7 @@ export class Room extends DurableObject {
 
     const prev = players[slot];
     const name = cleanName(params.get('name') || prev?.name);
-    const color = cleanColor(params.get('color') || prev?.color, slot);
+    const color = uniqueColor(players, slot, cleanColor(params.get('color') || prev?.color, slot));
     const connId = crypto.randomUUID();
     players[slot] = { uuid, name, color, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
     if (reconnect) this.counts.reconnects++;
@@ -180,9 +187,10 @@ export class Room extends DurableObject {
         if (rtt > 0 && rtt < 10000) { this.counts.rttSum += rtt; this.counts.rttN++; }
       } else if (m[0] === 'p') {
         p.name = cleanName(m[1]);
-        p.color = cleanColor(m[2], att.slot);
+        p.color = uniqueColor(this.room.players, att.slot, cleanColor(m[2], att.slot));
         await this.save();
         this.sendTv(['prof', att.slot, p.name, p.color]);
+        try { ws.send(JSON.stringify(['prof', p.name, p.color])); } catch {} // tell the phone if its colour was changed
       }
     } else if (att.role === 'tv') {
       const str = typeof message === 'string' ? message : '';

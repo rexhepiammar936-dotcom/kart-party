@@ -50,13 +50,29 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Deployed on Cloudflare, phone on mobile data with TV on Wi-Fi | **needs manual test by me** (needs your Cloudflare account; see docs/DEPLOY.md) |
 | Input latency over real networks (Wi-Fi and mobile data) | **needs manual test by me**. The phone shows the round trip in its top bar; the admin page shows the room average. Locally: ~5.6 ms (no real network) |
 
+## Phase 2 (race)
+
+| Test | Status |
+|---|---|
+| Start with 1 human + 3 CPU; 2 + 2; 3 + 1 (minimap and standings in the 4th quarter); 4 humans | tested (headless Chrome with simulated phones: all four layouts render, no errors) |
+| 2-player side-by-side and stacked layouts | tested (unit test of the layout maths); stacked visually: needs manual test by me |
+| CPU racers finish 3 laps on easy/normal/hard without getting stuck; harder is faster | tested (unit tests: headless races, ≤ 1 respawn) |
+| Laps, checkpoints in order, positions, finish times, best lap | tested (unit tests + headless Chrome results screen) |
+| Race ends 45 s after the first finisher even if a human never finishes | tested (unit test) |
+| Disconnect mid-race → "CPU driving" on that screen; reconnect → control back | tested (headless Chrome: phones killed mid-race, then rejoined) |
+| Rematch (Enter) and back to lobby | tested (headless Chrome) |
+| Each player gets a different kart colour | tested (headless Chrome: two phones asking for the same colour got different ones) |
+| Drift sparks and mini-turbo | tested visually (screenshot shows sparks); feel: needs manual test by me |
+| Kart faces the right way, chase camera, HUD readable | tested (screenshots) |
+| FPS with 4 viewports on a typical laptop | **needs manual test by me**: press `D` during a 4-player race and read the FPS. Headless Chrome here uses software rendering, so its FPS means nothing. If it's under 60, press `[` to lower the render scale. |
+| Steering feels smooth at 10 Hz; buttons react instantly | network side tested; feel in a real race: **needs manual test by me** |
+| Phone shows countdown, position, lap, finish place | tested partly (events reach phones in protocol tests); on a real phone: needs manual test by me |
+
 ## Later phases
 
 | Test | Status |
 |---|---|
-| 1 human + 3 CPU; 2 humans + 2 CPU; 4 humans | not built yet (Phase 2) |
-| Disconnect mid-race → CPU takes over, reconnect gives control back | not built yet (Phase 2); the network side (leave/rejoin events, same slot) is done and tested |
-| FPS with 4 viewports | not built yet (Phase 2) |
-| Steering feels smooth at 10 Hz; buttons react instantly | network side tested; feel in a race: Phase 2, needs manual test by me |
+| Items, sounds, particles, leaderboard | not built yet (Phase 3) |
+| Menus, more tracks and karts | not built yet (Phase 4) |
 | Items, sounds, particles, leaderboard | not built yet (Phase 3) |
 | Menus, more tracks and karts | not built yet (Phase 4) |

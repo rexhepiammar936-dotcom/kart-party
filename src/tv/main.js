@@ -1,12 +1,15 @@
-// TV page, Phase 1: lobby with room code + QR, live input debug bars, budget overlay.
+// TV page: lobby (room code + QR, live input bars, budget overlay) and the race.
 import qrcode from 'qrcode-generator';
 import { RoomClient } from './room-client.js';
 import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours } from '../shared/config.js';
+import { store } from '../shared/net-util.js';
+import { loadModels } from '../game/models.js';
+import { Game } from '../game/game.js';
 
 const $ = (id) => document.getElementById(id);
 const room = new RoomClient();
 let publicUrl = location.origin;
-let debugOn = true;
+let debugOn = false; // press D
 
 function isLocalHost(host) {
   return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?)/.test(host);
@@ -107,7 +110,8 @@ function renderDebug() {
     `projected hours/day at this rate: <span class="${cls(hrs == null || hrs >= 10)}">${hrs == null ? '—' : hrs === Infinity ? '∞' : hrs.toFixed(1)}</span>\n` +
     `TV messages sent: ${room.sentCount}   room total: ${room.roomCount ?? '—'}\n` +
     `settings: steer ${st.steerHz} Hz, threshold ${st.steerThreshold}, TV ${st.tvHz} Hz\n` +
-    `worst case 4 phones: ${worst} msg/s → ${projectedHours(worst).toFixed(1)} h/day`;
+    `worst case 4 phones: ${worst} msg/s → ${projectedHours(worst).toFixed(1)} h/day` +
+    (game ? `\nFPS ${game.fps.toFixed(0)}  render scale ${Math.round((game.opts.renderScale || 1) * 100)} % ([ and ] to change)` : '');
 }
 
 // ---- wiring ----
@@ -116,17 +120,43 @@ room.addEventListener('status', (e) => { $('conn').textContent = e.detail.text; 
 room.addEventListener('players', renderPlayers);
 room.addEventListener('banner', (e) => { $('banner').hidden = !e.detail; $('banner').textContent = e.detail || ''; });
 room.addEventListener('buttons', (e) => {
-  // Haptic test: pressing Item on the phone makes it buzz (round trip through TV and relay).
+  if (game) return;
+  // In the lobby, pressing Item on a phone makes it buzz (tests the round trip and haptics).
   if (e.detail.changed & BTN.ITEM && e.detail.buttons & BTN.ITEM) room.event(e.detail.slot, { haptic: [30, 40, 30] });
 });
-
-$('netTest').addEventListener('click', () => {
-  const on = room.state !== 'racing';
-  room.setState(on ? 'racing' : 'lobby');
-  $('netTest').textContent = on ? 'Stop network test' : 'Start network test';
-  $('netTest').classList.toggle('on', on);
+addEventListener('keydown', (e) => {
+  if (e.key === 'd' || e.key === 'D') debugOn = !debugOn;
+  if (!game && e.key === 'Enter' && !$('startBtn').disabled) startRace();
 });
-addEventListener('keydown', (e) => { if (e.key === 'd' || e.key === 'D') debugOn = !debugOn; });
+
+// ---- race start ----
+let models = null;
+let game = null;
+const opts = Object.assign({ laps: 3, difficulty: 'normal', split: 'side' }, store.get('kp_tv_opts', {}));
+$('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
+for (const [id, key, num] of [['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split']]) {
+  $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); });
+}
+function updateStart() {
+  const n = room.players.filter((p) => p?.connected).length;
+  const b = $('startBtn');
+  b.disabled = !models || n === 0 || !!game;
+  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `Start race (${n} player${n > 1 ? 's' : ''} + ${4 - n} CPU)`;
+}
+room.addEventListener('players', updateStart);
+$('startBtn').addEventListener('click', startRace);
+function startRace() {
+  if (game || !models) return;
+  $('game').hidden = false;
+  game = new Game({
+    container: $('game'), room, models,
+    options: { laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1 },
+    onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
+  });
+  window.__kpGame = game; // handy for debugging in the browser console
+  updateStart();
+}
+loadModels().then((m) => { models = m; updateStart(); }).catch((e) => { $('startBtn').textContent = 'Could not load models'; console.error(e); });
 
 buildSlots();
 renderPlayers();

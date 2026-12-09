@@ -127,6 +127,7 @@ function onMessage(m) {
       break;
     }
     case 'tv': $('tvBanner').hidden = !!m[1]; break;
+    case 'prof': profile.name = m[1]; profile.color = m[2]; applyIdentity(); break;
     case 'b': {
       const b = m[1];
       const me = b.p.find((x) => x[0] === mySlot);
@@ -138,6 +139,8 @@ function onMessage(m) {
     case 'e': {
       const d = m[1] || {};
       if (d.haptic) vibrate(d.haptic);
+      if (d.cd != null) flash(d.cd > 0 ? String(d.cd) : 'GO!');
+      if (d.fin) flash(`Finished ${ordinal(d.fin)}!`, 3500);
       break;
     }
   }
@@ -151,13 +154,22 @@ function setRaceInfo(state, me) {
   } else if (state === 'racing') {
     el.textContent = 'Racing';
   } else if (state === 'results') {
-    el.textContent = me?.[3] ? `Finished ${ordinal(me[3])}` : 'Results';
+    el.innerHTML = `${me?.[3] ? `<b>${ordinal(me[3])}</b> · ` : ''}Results on the TV. ITEM = rematch, BRAKE = lobby`;
   } else {
     el.textContent = 'In the lobby, waiting for the host…';
   }
   const item = me?.[5];
   $('itemBox').hidden = !item;
   $('itemBox').textContent = item || '';
+}
+
+let flashT = 0;
+function flash(text, ms = 900) {
+  const el = $('flash');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(flashT);
+  flashT = setTimeout(() => { el.hidden = true; }, ms);
 }
 
 function applyIdentity() {

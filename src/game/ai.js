@@ -1,0 +1,75 @@
+// CPU driver: follows the centre line with a wandering lateral offset, slows for corners,
+// dodges karts ahead, drifts on long bends (hard). Pure JS.
+import { AI, KART, TRACK } from './tuning.js';
+
+const wrapAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+export class CpuDriver {
+  constructor(kart, difficulty = 'normal', rng = Math.random) {
+    this.kart = kart;
+    this.setDifficulty(difficulty);
+    this.rng = rng;
+    this.line = 0;           // current lateral offset target
+    this.lineGoal = 0;
+    this.lineTimer = 0;
+    this.steer = 0;
+    this.dodge = 0;
+  }
+
+  setDifficulty(d) { this.prof = AI[d] || AI.normal; this.difficulty = d; }
+
+  /** Compute this frame's input. `others` = all karts; `leadGap` = metres ahead of the best human (+ = ahead). */
+  think(dt, track, others, leadGap = 0) {
+    const k = this.kart;
+    const p = this.prof;
+
+    // Wander the racing line a little so CPUs don't drive like trains.
+    this.lineTimer -= dt;
+    if (this.lineTimer <= 0) {
+      this.lineTimer = 1.5 + this.rng() * 2.5;
+      this.lineGoal = (this.rng() * 2 - 1) * (TRACK.roadHalf - 2.5) * 0.6 + (this.rng() * 2 - 1) * p.lineNoise;
+    }
+    this.line += (this.lineGoal - this.line) * Math.min(1, dt * 0.8);
+
+    // Rough avoidance: a kart just ahead and in our lane pushes our line sideways.
+    let dodgeGoal = 0;
+    for (const o of others) {
+      if (o === k) continue;
+      let ahead = o.s - k.s;
+      if (ahead < -track.length / 2) ahead += track.length;
+      if (ahead > track.length / 2) ahead -= track.length;
+      if (ahead > 0 && ahead < 12 && Math.abs(o.lat - (k.lat)) < 2.8) {
+        dodgeGoal += (o.lat > k.lat ? -1 : 1) * 3.2 * (1 - ahead / 12);
+      }
+    }
+    this.dodge += (dodgeGoal - this.dodge) * Math.min(1, dt * 3);
+    const lat = Math.max(-(TRACK.roadHalf - 1.5), Math.min(TRACK.roadHalf - 1.5, this.line + this.dodge));
+
+    // Steering toward a point ahead on the line.
+    const look = 7 + Math.abs(k.speed) * 0.5;
+    const tp = track.pointAt(k.s + look, lat);
+    const want = Math.atan2(tp.x - k.x, tp.z - k.z);
+    const diff = wrapAngle(want - k.heading);
+    let steer = Math.max(-1, Math.min(1, -diff * 2.4));
+    this.steer += (steer - this.steer) * Math.min(1, dt / p.reaction);
+
+    // Target speed from the sharpest curvature in the braking zone ahead.
+    let kMax = 0;
+    for (let d = 8; d <= 10 + Math.abs(k.speed) * 1.4; d += 3) kMax = Math.max(kMax, Math.abs(track.k[track.idx(k.s + d)]));
+    const safe = Math.sqrt(p.cornerGrip / Math.max(kMax, 1e-4));
+    let band = 1;
+    if (leadGap > AI.rubberBand.distance) band = AI.rubberBand.slowMul;
+    else if (leadGap < -AI.rubberBand.distance) band = AI.rubberBand.fastMul;
+    k.speedMul = p.speedMul * band;
+    const target = Math.min(KART.maxSpeed * k.speedMul, safe);
+
+    // Hard CPUs drift through long bends for mini-turbos.
+    const kHere = Math.abs(track.k[track.idx(k.s + 6)]);
+    const drift = p.drifts && (k.drifting ? kHere > 0.012 : kHere > 0.02 && k.speed > 16 && Math.abs(this.steer) > 0.35);
+
+    k.input.steer = this.steer;
+    k.input.accel = k.speed < target;
+    k.input.brake = k.speed > target + 4;
+    k.input.drift = drift;
+  }
+}
