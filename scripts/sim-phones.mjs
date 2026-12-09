@@ -166,12 +166,37 @@ async function runTests() {
   await sleep(300);
   check(tv.inputs.get(phones[0].welcome.slot).seq >= s0, 'old sequence numbers are ignored by the TV');
 
+  // ---- lobby: leaving frees the slot for someone else ----
+  {
+    const leaver = phones[1];
+    const slot = leaver.welcome.slot;
+    leaver.close();
+    const lv = await tv.waitFor((m) => m[0] === 'leave' && m[1] === slot);
+    check(lv[3] === true, 'in the lobby, a player who leaves gives up their slot');
+    const newcomer = new SimPhone(code, 'Newcomer');
+    await newcomer.open();
+    check(newcomer.welcome?.slot === slot && newcomer.welcome.reconnect === false, 'a new person can join in the freed slot');
+    newcomer.close();
+    await tv.waitFor((m) => m[0] === 'leave' && m[1] === slot && m !== lv);
+    const back = new SimPhone(code, 'Bojan', { uuid: leaver.uuid });
+    await back.open();
+    phones[1] = back; back.startDriving();
+    tv.msgs.length = 0;
+  }
+
+  // ---- during a race the slot is kept for the same player ----
+  tv.setState('racing');
+  await sleep(200);
   // disconnect + reconnect with same uuid
   const victim = phones[1];
   const slot = victim.welcome.slot;
   victim.close();
-  await tv.waitFor((m) => m[0] === 'leave' && m[1] === slot);
-  check(true, 'TV notified when a phone disconnects');
+  const lv2 = await tv.waitFor((m) => m[0] === 'leave' && m[1] === slot);
+  check(lv2[3] === false, 'during a race, a player who leaves keeps their slot');
+  const intruder = new SimPhone(code, 'Intruder');
+  const im = await intruder.open();
+  check(im[0] === 'welcome' ? im[1].slot !== slot : true, 'a new person cannot take a slot reserved mid-race');
+  intruder.close();
   const back = new SimPhone(code, 'Bojan', { uuid: victim.uuid });
   await back.open();
   check(back.welcome?.slot === slot && back.welcome.reconnect === true, 'reconnect with same UUID takes back the same slot');
@@ -195,6 +220,11 @@ async function runTests() {
     () => check(true, `silent phone detected as stale after ${((Date.now() - t0) / 1000).toFixed(1)} s`),
     () => check(false, 'silent phone detected as stale'));
   phones[2].kill();
+  tv.msgs.length = 0;
+  tv.setState('lobby');
+  await tv.waitFor((m) => m[0] === 'leave' && m[1] === sSlot && m[3] === true).then(
+    () => check(true, 'back in the lobby, slots of players who left during the race are freed'),
+    () => check(false, 'back in the lobby, slots of players who left during the race are freed'));
 
   // profile change
   phones[3].ws.send(JSON.stringify(['p', 'Dime<script>', '#a24be0']));

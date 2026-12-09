@@ -329,8 +329,8 @@ export class Game {
   }
 
   // ---- players joining/leaving during the race ----
-  playerLeft({ slot }) {
-    if (!this.humans.includes(slot)) return;
+  playerLeft({ slot, removed }) {
+    if (!this.humans.includes(slot) || removed) return;
     this.race.setHumanControl(slot, false);
     this.toast(`${this.names[slot]} disconnected, the CPU is driving for now`, 6000);
   }

@@ -242,6 +242,12 @@ export class Room extends DurableObject {
     if (state === 'racing') this.racingSince = now;
     if (prev === 'racing' && state === 'results') this.counts.races++;
     this.room.state = state;
+    if (state === 'lobby') {
+      // Back in the lobby: free the slots of players who left during the race.
+      this.room.players.forEach((p, i) => {
+        if (p && !p.connected) { this.room.players[i] = null; this.sendTv(['leave', i, 'left', true]); }
+      });
+    }
     await this.save();
     this.ctx.waitUntil(this.flushStats(false)); // state changes are rare; keep the admin page current
   }
@@ -253,9 +259,17 @@ export class Room extends DurableObject {
     if (att.role === 'phone') {
       const p = this.room.players[att.slot];
       if (!p || p.connId !== att.connId || !p.connected) return; // already replaced
-      p.connected = false;
-      await this.save();
-      this.sendTv(['leave', att.slot, reason]);
+      if (this.room.state === 'lobby') {
+        // In the lobby a player who leaves gives up their slot, so someone else can join in their place.
+        this.room.players[att.slot] = null;
+        await this.save();
+        this.sendTv(['leave', att.slot, reason, true]);
+      } else {
+        // During a race (and on the results screen) the slot is kept so the player can reconnect.
+        p.connected = false;
+        await this.save();
+        this.sendTv(['leave', att.slot, reason, false]);
+      }
     } else if (att.role === 'tv') {
       if (this.tv() && this.tv() !== ws) return;
       this.room.tvLeftAt = Date.now();

@@ -123,10 +123,11 @@ export class RoomClient extends EventTarget {
         break;
       }
       case 'leave': {
-        const [, slot, reason] = m;
-        if (this.players[slot]) { this.players[slot].connected = false; this.players[slot].input.buttons = 0; }
+        const [, slot, reason, removed] = m;
+        if (removed) this.players[slot] = null;       // lobby: the slot is free for someone else
+        else if (this.players[slot]) { this.players[slot].connected = false; this.players[slot].input.buttons = 0; }
         this.emit('players');
-        this.emit('leave', { slot, reason });
+        this.emit('leave', { slot, reason, removed: !!removed });
         break;
       }
       case 'prof': {

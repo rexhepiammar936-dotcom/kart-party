@@ -26,7 +26,9 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Buttons sent immediately with steering; steering ≤ 10/s and only on change; heartbeat on silence | tested (unit tests with a fake clock) |
 | Old/duplicate sequence numbers ignored; seq tracking reset on rejoin | tested (unit tests on the real TV client code) |
 | TV smooths steering over 100 ms | tested (unit test) |
-| Reconnect with the same UUID takes back the same slot | tested (simulator) |
+| Lobby: a player who leaves frees their slot; a new person can join in it | tested (simulator + headless Chrome: cards go back to "Waiting…") |
+| Race: a player who leaves keeps their slot; nobody else can take it; reconnect with the same UUID takes it back | tested (simulator) |
+| Back to lobby after a race: slots of players who left are freed | tested (simulator) |
 | Page refresh mid-session: same slot, old socket replaced | tested (simulator + headless Chrome reload) |
 | Phone whose network dies silently is detected and dropped | tested (simulator: detected after 7.8 s) |
 | TV refresh keeps the same room and players; phones told TV left/returned | tested (simulator) |

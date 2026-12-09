@@ -33,7 +33,10 @@ The cost: if the TV computer disconnects, the race pauses for everyone. That's a
 
 1. The TV page picks a random 4-letter code (alphabet `ABCDEFGHJKMNPQRSTUVWXYZ`, no I/L/O and no digits, minus a reserved list) and a secret token, saved in `sessionStorage`.
 2. It opens `wss://…/ws/{CODE}?role=tv&token=…`. If the room is empty, the Room DO creates it (copying the current network settings from Stats). If the room exists with another token and its TV is live (or gone less than 10 minutes), the reply is `code_taken` and the TV picks a new code.
-3. Phones open `wss://…/ws/{CODE}?role=phone&uuid=…&name=…&color=…`. The UUID lives in the phone's `localStorage`, so a refresh or reconnect takes back the same slot.
+3. Phones open `wss://…/ws/{CODE}?role=phone&uuid=…&name=…&color=…`. The UUID lives in the phone's `localStorage`.
+   * **In the lobby**, a player who leaves gives up their slot straight away, so someone else can join in their place.
+   * **During a race** (and on the results screen) the slot is kept: the CPU drives the kart, and the same phone (same UUID) takes it back on reconnect or refresh. Nobody else can take it.
+   * When the room goes back to the lobby, slots of players who are still gone are freed.
 4. If the TV disconnects, phones are told; the room is kept for 10 minutes (a Durable Object alarm), then closed. A TV refresh within that time resumes the same room with its players.
 5. The TV (or the admin page) can close the room; phones get `closed`.
 
@@ -56,7 +59,7 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 | Message | Meaning |
 |---|---|
 | `["hello", {code, settings, state, resumed, players}]` | Room created or resumed. |
-| `["join", slot, name, colour, reconnect]` / `["leave", slot, reason]` / `["prof", slot, name, colour]` | Lobby changes. `reason` can be `closed`, `error`, `stale` or `replaced`. |
+| `["join", slot, name, colour, reconnect]` / `["leave", slot, reason, removed]` / `["prof", slot, name, colour]` | Lobby changes. `reason` can be `closed`, `error`, `stale`, `replaced` or `left`. `removed` = true when the slot was freed (lobby), false when it is kept for a reconnect (race). |
 | `["i", slot, seq, steer, buttons]` | Forwarded input. |
 | `["cnt", total, time]` | The room's exact incoming-message counter (every ~2 s) for the debug overlay. |
 | `["err", code]` | `code_taken`, `bad_token`. |
