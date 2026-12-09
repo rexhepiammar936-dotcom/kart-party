@@ -73,6 +73,8 @@ function ribbon(track, cols, { step = 2, colorFn, uv = false, ground = null } = 
 
 export function buildTrackScene(track, models) {
   const root = new THREE.Group();
+  const theme = track.def.theme;
+  const GROUND_Y = -0.4;
   const R = TRACK.roadHalf, O = TRACK.offroadHalf, W = TRACK.wallHalf;
   const vc = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
@@ -85,7 +87,7 @@ export function buildTrackScene(track, models) {
 
   // Kerbs + grass shoulders (side < 0 = left)
   const kerb = 1.0;
-  const grassA = '#5fae4c', grassB = '#58a346';
+  const grassA = theme.grassA, grassB = theme.grassB;
   const shoulder = (side) => ribbon(track, [
     { lat: side * R, dy: 0.04 }, { lat: side * (R + kerb), dy: 0.04 }, { lat: side * (R + kerb), dy: 0.02 }, { lat: side * W, dy: 0.02 },
   ], {
@@ -102,14 +104,14 @@ export function buildTrackScene(track, models) {
 
   // Embankments from the wall down to the ground (for the hilly parts).
   for (const side of [-1, 1]) {
-    const g = ribbon(track, [{ lat: side * (W + 0.5), dy: 0 }, { lat: side * (W + 12), ground: true }], { colorFn: () => '#57a044', ground: -0.06 });
+    const g = ribbon(track, [{ lat: side * (W + 0.5), dy: 0 }, { lat: side * (W + 12), ground: true }], { colorFn: () => theme.bank, ground: GROUND_Y + 0.02 });
     root.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
 
   // Ground
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshLambertMaterial({ color: '#4f9a3e' }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshLambertMaterial({ color: theme.ground }));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.08;
+  ground.position.y = GROUND_Y;
   root.add(ground);
 
   // Start / finish line
@@ -139,9 +141,9 @@ export function buildTrackScene(track, models) {
 
   // Grandstands along the start straight (left side), pits on the right.
   const stands = [], covered = [], pits = [], tents = [];
-  for (let s = -60; s <= 66; s += 6) { const p = at(s, -(W + 7)); (s % 18 === 0 ? covered : stands).push(M(p.x, 0, p.z, facing(p, -1), 6)); }
-  for (let s = -36; s <= 36; s += 6) { const p = at(s, W + 7); pits.push(M(p.x, 0, p.z, facing(p, 1), 6)); }
-  for (const s of [180, 200, 420, 440, 640]) { const p = at(s, W + 9); tents.push(M(p.x, p.y, p.z, facing(p, 1), 5)); }
+  for (let s = -60; s <= 66; s += 6) { const p = at(s, -(W + 7)); (s % 18 === 0 ? covered : stands).push(M(p.x, GROUND_Y, p.z, facing(p, -1), 6)); }
+  for (let s = -36; s <= 36; s += 6) { const p = at(s, W + 7); pits.push(M(p.x, GROUND_Y, p.z, facing(p, 1), 6)); }
+  for (let t = 0; t < theme.tents; t++) { const s = 150 + t * (track.length - 260) / Math.max(1, theme.tents); const side = t % 2 ? -1 : 1; const p = at(s, side * (W + 9)); tents.push(M(p.x, GROUND_Y, p.z, facing(p, side), 5)); }
   root.add(instanced(models.grandStand, stands), instanced(models.grandStandCovered, covered), instanced(models.pitsGarage, pits), instanced(models.tent, tents));
 
   // Light posts and pylons around the lap
@@ -154,11 +156,13 @@ export function buildTrackScene(track, models) {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const big = [], small = [];
   let tries = 0;
-  while (big.length + small.length < 260 && tries++ < 6000) {
-    const x = -120 + rnd() * 420, z = -230 + rnd() * 480;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < track.n; i++) { x0 = Math.min(x0, track.x[i]); x1 = Math.max(x1, track.x[i]); z0 = Math.min(z0, track.z[i]); z1 = Math.max(z1, track.z[i]); }
+  while (big.length + small.length < theme.trees && tries++ < 8000) {
+    const x = x0 - 110 + rnd() * (x1 - x0 + 220), z = z0 - 110 + rnd() * (z1 - z0 + 220);
     const nn = track.nearest(x, z);
     if (Math.abs(nn.lat) < W + 16) continue;
-    (rnd() < 0.5 ? big : small).push(M(x, 0, z, rnd() * 6.28, 4 + rnd() * 2.5));
+    (rnd() < 0.5 ? big : small).push(M(x, GROUND_Y, z, rnd() * 6.28, 4 + rnd() * 2.5));
   }
   root.add(instanced(models.treeLarge, big), instanced(models.treeSmall, small));
 

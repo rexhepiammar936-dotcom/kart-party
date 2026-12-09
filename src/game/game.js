@@ -21,7 +21,8 @@ export class Game {
     this.models = models;
     this.opts = options; // {laps, difficulty, stacked, renderScale}
     this.onExit = onExit;
-    this.track = new TrackPath(TRACKS.meadow);
+    this.track = new TrackPath(TRACKS[options.track] || TRACKS.meadow);
+    const sky = this.track.def.theme.sky;
     this.paused = false;
     this.fps = 0;
     this.frames = 0;
@@ -31,13 +32,13 @@ export class Game {
     // Renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.setClearColor(0x9fd3ff);
+    this.renderer.setClearColor(sky);
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.className = 'game-canvas';
 
     // Scene
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0x9fd3ff, 120, 420);
+    this.scene.fog = new THREE.Fog(sky, 120, 420);
     this.scene.add(new THREE.HemisphereLight(0xdff1ff, 0x4f7a3a, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(60, 120, 40);
@@ -93,7 +94,6 @@ export class Game {
     if (this.kartObjs) for (const o of this.kartObjs) this.scene.remove(o.root);
     this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i]));
     this.cameras = this.humans.map(() => new THREE.PerspectiveCamera(68, 1, 0.3, 600));
-    this.camState = this.humans.map(() => null);
     this.buildHud();
     this.resize();
     this.lastCd = null;
@@ -267,16 +267,11 @@ export class Game {
     this.humans.forEach((slot, i) => {
       const k = r.karts[slot];
       const cam = this.cameras[i];
-      // Smooth chase camera behind the kart.
-      const yaw = k.visYaw * 0.4 + k.heading * 0.6;
+      // Fixed chase camera: always the same distance straight behind the kart, no lag or swinging.
       const back = 7.5, up = 3.2;
-      const want = new THREE.Vector3(k.x - Math.sin(yaw) * back, k.y + up, k.z - Math.cos(yaw) * back);
-      if (!this.camState[i]) this.camState[i] = want.clone();
-      this.camState[i].lerp(want, Math.min(1, dt * 6));
-      cam.position.copy(this.camState[i]);
-      cam.lookAt(k.x + Math.sin(k.heading) * 4, k.y + 1.2, k.z + Math.cos(k.heading) * 4);
-      const fov = 68 + (k.boostT > 0 ? 8 : 0) + Math.max(0, k.speed - 20) * 0.25;
-      if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
+      const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
+      cam.position.set(k.x - fx * back, k.y + up, k.z - fz * back);
+      cam.lookAt(k.x + fx * 4, k.y + 1.2, k.z + fz * 4);
 
       const v = this.layout.views[i];
       const y = H - v[1] - v[3];
@@ -347,7 +342,7 @@ export class Game {
     const pressed = changed & buttons;
     if (pressed & BTN.PAUSE && this.race.state !== 'finished') this.togglePause(this.room.players[slot]?.name);
     if (this.results && performance.now() - this.results.at > 2500) {
-      if (pressed & BTN.ITEM) this.rematch();
+      if (pressed & BTN.DRIFT) this.rematch();
       else if (pressed & BTN.BRAKE) this.exit();
     }
   }
@@ -377,9 +372,9 @@ export class Game {
     const rows = this.race.results().map((x) => `<tr><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
       <td>${x.finished ? fmtTime(x.time) : '—'}</td><td>${fmtTime(x.bestLap)}</td></tr>`).join('');
     this.center.className = 'hud-center results';
-    this.center.innerHTML = `<h2>Results</h2><table><tr><th></th><th>Driver</th><th>Time</th><th>Best lap</th></tr>${rows}</table>
+    this.center.innerHTML = `<h2>Results <small>${this.track.def.name}</small></h2><table><tr><th></th><th>Driver</th><th>Time</th><th>Best lap</th></tr>${rows}</table>
       <div class="res-btns"><button class="btn" data-a="rematch">Rematch <kbd>Enter</kbd></button><button class="btn ghost" data-a="lobby">Back to lobby <kbd>Esc</kbd></button></div>
-      <p class="res-hint">On a phone: ITEM = rematch, BRAKE = lobby</p>`;
+      <p class="res-hint">On a phone: DRIFT = rematch, BRAKE = lobby</p>`;
     this.center.querySelector('[data-a=rematch]').onclick = () => this.rematch();
     this.center.querySelector('[data-a=lobby]').onclick = () => this.exit();
     this.results = { at: performance.now() };

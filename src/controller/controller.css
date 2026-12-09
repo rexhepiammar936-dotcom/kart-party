@@ -28,7 +28,6 @@ input[type=text], .field input, .code-form input, #nameEdit { font: inherit; fon
 .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--me); flex: none; }
 .race-info { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .race-info b { color: var(--text); font-size: 18px; }
-.item-box { background: var(--panel); padding: 2px 10px; border-radius: 8px; font-weight: 700; }
 .conn { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
 .conn i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
 .conn.ok i { background: var(--ok); }
@@ -42,13 +41,13 @@ input[type=text], .field input, .code-form input, #nameEdit { font: inherit; fon
 .steer-area.touch .wheel { width: 30%; border-width: 6px; opacity: .6; }
 .steer-area.touch::before, .steer-area.touch::after { content: '◀'; position: absolute; left: 14%; font-size: 40px; color: #fff3; }
 .steer-area.touch::after { content: '▶'; left: auto; right: 14%; }
-.buttons { display: grid; grid-template-columns: 1fr 1.3fr; grid-template-rows: 1fr 1.4fr; gap: 10px; min-height: 0; }
+.buttons { display: grid; grid-template-columns: 1fr 1.3fr; grid-template-rows: 1fr 1.4fr; gap: 10px; min-height: 0; grid-template-areas: "brake drift" "brake gas"; }
+.pbtn.brake { grid-area: brake; } .pbtn.drift { grid-area: drift; } .pbtn.gas { grid-area: gas; }
 .pbtn { border: 0; border-radius: 18px; font-size: 22px; font-weight: 900; letter-spacing: 1px; touch-action: none; transition: transform 60ms, filter 60ms; box-shadow: 0 5px 0 #0006; }
 .pbtn.active { transform: translateY(4px); box-shadow: 0 1px 0 #0006; filter: brightness(1.25); }
 .pbtn.gas { background: #36b24a; }
 .pbtn.brake { background: #c9433a; }
 .pbtn.drift { background: #2e7de6; }
-.pbtn.item { background: #a24be0; }
 .tv-banner { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); background: var(--bad); padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 14px; }
 
 .sheet { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 20; touch-action: pan-y; }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TrackPath } from '../src/game/track.js';
+import { TrackPath, TRACKS } from '../src/game/track.js';
 import { RaceLogic } from '../src/game/race-logic.js';
 import { layoutViewports } from '../src/game/game-layout.js';
 
@@ -8,14 +8,21 @@ const track = new TrackPath();
 const seeded = (s = 1) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const run = (race, inputFor = () => ({}), max = 400) => { let t = 0; while (race.state !== 'finished' && t < max) { race.update(1 / 60, inputFor); t += 1 / 60; } return t; };
 
-test('separate parts of the track are far enough apart that walls stop shortcuts', () => {
-  let min = Infinity;
-  for (let i = 0; i < track.n; i += 4) for (let j = 0; j < track.n; j += 4) {
-    const gap = Math.min(Math.abs(i - j), track.n - Math.abs(i - j)) * track.ds;
-    if (gap > 120) min = Math.min(min, Math.hypot(track.x[i] - track.x[j], track.z[i] - track.z[j]));
-  }
-  assert.ok(min > 2 * 13.6 + 5, String(min));
-});
+for (const [id, def] of Object.entries(TRACKS)) {
+  test(`${def.name}: separate parts are far apart, road never below ground, CPUs finish`, () => {
+    const t = new TrackPath(def);
+    let min = Infinity;
+    for (let i = 0; i < t.n; i += 4) for (let j = 0; j < t.n; j += 4) {
+      const gap = Math.min(Math.abs(i - j), t.n - Math.abs(i - j)) * t.ds;
+      if (gap > 120) min = Math.min(min, Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]));
+    }
+    assert.ok(min > 2 * 13.6 + 5, `closest approach ${min}`);
+    assert.ok(Math.min(...t.y) >= 0, 'road height never below 0 (it would sink under the ground)');
+    const race = new RaceLogic(t, { laps: 2, difficulty: 'normal', humans: new Set(), rng: seeded(5) });
+    run(race);
+    assert.ok(race.karts.every((k) => k.finished), `${id}: all CPUs finished`);
+  });
+}
 
 for (const difficulty of ['easy', 'normal', 'hard']) {
   test(`4 CPU karts finish a 3-lap race on ${difficulty} without getting stuck`, () => {

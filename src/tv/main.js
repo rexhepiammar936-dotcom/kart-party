@@ -121,8 +121,8 @@ room.addEventListener('players', renderPlayers);
 room.addEventListener('banner', (e) => { $('banner').hidden = !e.detail; $('banner').textContent = e.detail || ''; });
 room.addEventListener('buttons', (e) => {
   if (game) return;
-  // In the lobby, pressing Item on a phone makes it buzz (tests the round trip and haptics).
-  if (e.detail.changed & BTN.ITEM && e.detail.buttons & BTN.ITEM) room.event(e.detail.slot, { haptic: [30, 40, 30] });
+  // In the lobby, pressing Drift on a phone makes it buzz (tests the round trip and haptics).
+  if (e.detail.changed & BTN.DRIFT && e.detail.buttons & BTN.DRIFT) room.event(e.detail.slot, { haptic: [30, 40, 30] });
 });
 addEventListener('keydown', (e) => {
   if (e.key === 'd' || e.key === 'D') debugOn = !debugOn;
@@ -132,9 +132,9 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ laps: 3, difficulty: 'normal', split: 'side' }, store.get('kp_tv_opts', {}));
-$('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
-for (const [id, key, num] of [['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split']]) {
+const opts = Object.assign({ track: 'meadow', laps: 3, difficulty: 'normal', split: 'side' }, store.get('kp_tv_opts', {}));
+$('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
+for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split']]) {
   $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); });
 }
 function updateStart() {
@@ -150,7 +150,7 @@ function startRace() {
   $('game').hidden = false;
   game = new Game({
     container: $('game'), room, models,
-    options: { laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1 },
+    options: { track: opts.track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1 },
     onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
   });
   window.__kpGame = game; // handy for debugging in the browser console

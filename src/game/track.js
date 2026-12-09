@@ -5,6 +5,7 @@ import { TRACK } from './tuning.js';
 export const TRACKS = {
   meadow: {
     name: 'Meadow Loop',
+    theme: { ground: '#4f9a3e', grassA: '#5fae4c', grassB: '#58a346', bank: '#57a044', sky: 0x9fd3ff, trees: 260, tents: 5 },
     // [x, z, y] control points (metres), driven in this order. y = height for gentle hills.
     points: [
       [0, -20, 0], [0, 90, 0], [14, 140, 1.5], [58, 162, 3], [108, 142, 3.5], [128, 96, 2.5],
@@ -12,6 +13,24 @@ export const TRACKS = {
       [138, -132, 1.8], [80, -132, 0.6], [32, -102, 0], [2, -66, 0],
     ],
     startS: 30, // the start/finish line is this far along the spline from the first point
+  },
+  dunes: {
+    name: 'Sunset Dunes',
+    theme: { ground: '#d9b26a', grassA: '#e3c27e', grassB: '#dbb873', bank: '#cfa760', sky: 0xffc996, trees: 40, tents: 12 },
+    points: [
+      [0, -30, 0], [0, 80, 0], [30, 122, 2], [80, 124, 4], [104, 84, 4], [92, 44, 2], [122, 10, 1], [172, 20, 2],
+      [204, 62, 3], [246, 44, 3], [248, -30, 2], [206, -72, 1], [146, -62, 0.5], [104, -102, 0.5], [42, -114, 0], [8, -84, 0],
+    ],
+    startS: 40,
+  },
+  alpine: {
+    name: 'Alpine Twist',
+    theme: { ground: '#eef3f7', grassA: '#f6f9fb', grassB: '#e6edf2', bank: '#e9eff4', sky: 0xbfd8ee, trees: 320, tents: 3 },
+    points: [
+      [0, -40, 0], [0, 60, 0], [-20, 110, 3], [-70, 132, 6], [-122, 112, 8], [-134, 60, 8], [-102, 28, 6], [-62, 18, 4],
+      [-52, -22, 3], [-92, -52, 4], [-112, -102, 5], [-72, -142, 4], [-12, -142, 2], [30, -112, 1], [22, -72, 0],
+    ],
+    startS: 40,
   },
 };
 
@@ -64,7 +83,7 @@ export class TrackPath {
       const a = raw[j], b = raw[(j + 1) % raw.length];
       this.x[i] = a[0] + (b[0] - a[0]) * f;
       this.z[i] = a[1] + (b[1] - a[1]) * f;
-      this.y[i] = a[2] + (b[2] - a[2]) * f;
+      this.y[i] = Math.max(0, a[2] + (b[2] - a[2]) * f); // never below the ground (spline overshoot)
     }
     // 3. Tangents, curvature (signed: + = turning left), slope.
     this.tx = new Float64Array(n); this.tz = new Float64Array(n); this.k = new Float64Array(n); this.slope = new Float64Array(n);
