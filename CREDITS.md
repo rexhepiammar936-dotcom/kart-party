@@ -20,9 +20,10 @@ No Nintendo names, characters, tracks, sounds or logos are used.
 
 ## Assets
 
-Phase 1 uses no external art or sound assets. All visuals are CSS and SVG written for this project.
+| Asset | Source | License | Where |
+|---|---|---|---|
+| Racing Kit 2.0 by Kenney (112 GLB models: road pieces, barriers, race cars, props) | https://kenney.nl/assets/racing-kit | CC0 1.0 (public domain), see `public/models/racing-kit/License.txt` | `public/models/racing-kit/` |
 
-Planned for later phases, each to be listed here with its exact source URL and license when added:
+The phone controller and the TV lobby use only CSS and SVG written for this project.
 
-* Kenney Racing Kit / Toy Car Kit (CC0), from https://kenney.nl/assets
-* CC0 sound effects and music
+Sound effects and music (Phase 3) will be listed here with their source and license when added.
