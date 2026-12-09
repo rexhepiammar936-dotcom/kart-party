@@ -39,7 +39,7 @@ function renderCode(code) {
 }
 
 // ---- slots ----
-const BTN_NAMES = [['ACCEL', 'Gas'], ['BRAKE', 'Brake'], ['DRIFT', 'Drift'], ['ITEM', 'Item'], ['PAUSE', 'Pause']];
+const BTN_NAMES = [['ACCEL', 'Gas'], ['BRAKE', 'Brake'], ['DRIFT', 'Drift'], ['PAUSE', 'Pause']];
 const slotEls = [];
 function buildSlots() {
   const wrap = $('slots');

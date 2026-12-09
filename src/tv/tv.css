@@ -108,3 +108,5 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .hud-root.dim .vp { opacity: 0.25; }
 .btn kbd { background: #0002; color: inherit; font-size: 0.8em; }
 .results h2 small { font-size: 0.5em; color: var(--muted); font-style: normal; margin-left: 0.4em; }
+.btn.start, .opt { white-space: nowrap; }
+.bottom { flex-wrap: wrap; row-gap: 0.5rem; }
