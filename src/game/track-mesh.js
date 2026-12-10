@@ -370,7 +370,12 @@ export function buildTrackScene(track, models) {
 
   // Light posts and pylons around the lap
   const posts = [];
-  for (let s = 0; s < track.length; s += 60) { const side = (s / 60) % 2 ? 1 : -1; const p = at(s + 20, side * (W + 2)); posts.push(M(p.x, p.y, p.z, facing(p, side) + Math.PI, 6)); }
+  const lamps = [];
+  for (let s = 0; s < track.length; s += 60) {
+    const side = (s / 60) % 2 ? 1 : -1; const p = at(s + 20, side * (W + 2));
+    posts.push(M(p.x, p.y, p.z, facing(p, side) + Math.PI, 6));
+    lamps.push({ s: s + 20, side, x: p.x, y: p.y, z: p.z });
+  }
   root.add(instanced(models.lightPostLarge, posts));
 
   // Trees: random spots well away from the track.
@@ -402,6 +407,7 @@ export function buildTrackScene(track, models) {
     });
   }
   root.add(...trees);
+  root.userData = { island, lamps, groundY: GROUND_Y };
 
   return root;
 }

@@ -71,6 +71,22 @@ export default {
       }
     }
 
+    // The record lap's ghost for a track (cached 60 s at the edge).
+    if (p === '/api/ghost') {
+      const track = TRACK_INFO[url.searchParams.get('track')] ? url.searchParams.get('track') : null;
+      if (!track) return Response.json({ error: 'unknown_track' }, { status: 404 });
+      const key = new Request(`${url.origin}/api/ghost?track=${track}`);
+      const hit = await caches.default.match(key);
+      if (hit) return hit;
+      try {
+        const res = Response.json({ ghost: await stats().getGhost(track) }, { headers: { 'Cache-Control': 'public, max-age=60' } });
+        await caches.default.put(key, res.clone());
+        return res;
+      } catch (e) {
+        return Response.json({ error: isLimitError(e) ? 'daily_limit' : 'unavailable' }, { status: 503 });
+      }
+    }
+
     if (p === '/admin' || p.startsWith('/admin/')) {
       try {
         return await handleAdmin(req, env, url, stats());

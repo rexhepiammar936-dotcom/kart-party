@@ -82,3 +82,36 @@ export function fmtTime(s) {
   const r = s - m * 60;
   return `${m}:${r.toFixed(3).padStart(6, '0')}`;
 }
+
+// ---- Grand Prix cups ----
+export const CUPS = {
+  classic: { name: 'Classic Cup', tracks: ['meadow', 'dunes', 'alpine'] },
+  wild: { name: 'Wild Cup', tracks: ['woods', 'volcano', 'lagoon'] },
+  tour: { name: 'Grand Tour', tracks: ['meadow', 'dunes', 'alpine', 'woods', 'volcano', 'lagoon'] },
+};
+export const CUP_POINTS = [10, 7, 5, 3]; // 1st..4th
+
+/** Points for one race: position (1-based) → points. */
+export const pointsFor = (position) => CUP_POINTS[position - 1] || 0;
+
+/**
+ * Checks a cup result sent with the last race of a cup. `runTracks` = the tracks of the races the room
+ * saved since the lobby (in order). The last cup races must be exactly the cup's tracks, and the
+ * points must add up to what those races hand out.
+ */
+export function checkCup(cup, runTracks, players) {
+  const def = CUPS[cup?.id];
+  if (!def) return { ok: false, error: 'unknown_cup' };
+  const n = def.tracks.length;
+  if (runTracks.length < n || runTracks.slice(-n).join() !== def.tracks.join()) return { ok: false, error: 'cup_races_missing' };
+  const pts = cup.points;
+  if (!Array.isArray(pts) || pts.length !== 4 || !pts.every((p) => Number.isInteger(p) && p >= 0 && p <= CUP_POINTS[0] * n)) return { ok: false, error: 'bad_points' };
+  const total = pts.reduce((a, b) => a + b, 0);
+  if (total !== CUP_POINTS.reduce((a, b) => a + b, 0) * n) return { ok: false, error: 'bad_points' };
+  const entries = pts.map((points, slot) => {
+    const p = players[slot];
+    return { slot, points, human: !!p, name: p ? String(p.name).slice(0, 16) : CPU_NAMES[slot], color: p ? String(p.color).slice(0, 9) : '' };
+  }).sort((a, b) => b.points - a.points || a.slot - b.slot);
+  entries.forEach((e, i) => { e.place = i + 1; });
+  return { ok: true, cup: { id: cup.id, name: def.name, entries } };
+}

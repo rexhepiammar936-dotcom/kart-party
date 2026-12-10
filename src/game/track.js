@@ -24,17 +24,17 @@ export const TRACKS = {
   },
   woods: {
     name: 'Autumn Woods',
-    theme: { ground: '#7c7a34', grassA: '#8f8a3a', grassB: '#868134', bank: '#837f36', sky: 0xf3d6a6, trees: 460, treeTint: 0xff9a3c },
+    theme: { ground: '#7c7a34', grassA: '#8f8a3a', grassB: '#868134', bank: '#837f36', sky: 0xf3d6a6, trees: 460, treeTint: 0xff9a3c, fx: 'leaves' },
     pieces: ["SF", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:16.142", "L90", "S20", "S20", "S:10", "L45", "S20", "S20", "R45", "S20", "S:10", "L90", "S20", "S20", "S20", "R90", "S20", "S20", "S20", "L90", "S20", "S20", "S:10", "L90", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:16.142", "L45", "S20", "R45", "S20", "S:10", "L90"],
   },
   volcano: {
     name: 'Volcano Ridge',
-    theme: { ground: '#3d3532', grassA: '#4b413d', grassB: '#433a36', bank: '#463c38', sky: 0xe89a6a, trees: 50, treeTint: 0x6a5a40, sea: { color: 0xff5a14, emissive: 0xff3a00, rim: 0x2a2220 } },
+    theme: { ground: '#3d3532', grassA: '#4b413d', grassB: '#433a36', bank: '#463c38', sky: 0xe89a6a, trees: 50, treeTint: 0x6a5a40, sea: { color: 0xff5a14, emissive: 0xff3a00, rim: 0x2a2220 }, fx: 'lava' },
     pieces: ["SF", "S20", "S20", "S:24.017", "L45", "S20", "S20", "L45", "S20", "S:10", "L90", "S20", "S20", "R90", "S20", "S20", "R90", "S:10", "L90", "S20", "S20", "S20", "L90", "S20", "S20", "S20", "L90", "S20", "S:10", "R45", "S:10", "L45", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:28.444", "L90"],
   },
   lagoon: {
     name: 'Lagoon Coast',
-    theme: { ground: '#e9d9a6', grassA: '#8ed36c', grassB: '#86ca65', bank: '#e3d29c', sky: 0x7fd6f2, trees: 140, treeTint: 0x9cff8a, sea: { color: 0x1fa6c9, rim: 0xf3e6bd } },
+    theme: { ground: '#e9d9a6', grassA: '#8ed36c', grassB: '#86ca65', bank: '#e3d29c', sky: 0x7fd6f2, trees: 140, treeTint: 0x9cff8a, sea: { color: 0x1fa6c9, rim: 0xf3e6bd }, fx: 'boats' },
     pieces: ["SF", "S20", "S:10", "L90", "S20", "S20", "S:10", "R45", "S20", "S20", "S:10", "R45", "S20", "S20", "S20", "L90", "S20", "S20", "S:10", "L90", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:19.355", "LH", "S:10", "R90", "S20", "S20", "S20", "S20", "S20", "S20", "S:15.355", "L90"],
   },
 };

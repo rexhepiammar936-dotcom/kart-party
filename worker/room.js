@@ -1,8 +1,9 @@
 // Room Durable Object: a relay plus a registry of who is in the room. It never simulates the game.
 // Uses the WebSocket Hibernation API (ctx.acceptWebSocket) so an idle room costs nothing.
 import { DurableObject } from 'cloudflare:workers';
-import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN } from '../src/shared/config.js';
-import { checkResults } from '../src/shared/results.js';
+import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, cleanCar } from '../src/shared/config.js';
+import { checkResults, checkCup } from '../src/shared/results.js';
+import { checkGhost } from '../src/shared/ghost.js';
 
 const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE;
 
@@ -124,7 +125,7 @@ export class Room extends DurableObject {
 
     pair[1].send(JSON.stringify(['hello', {
       code, settings: this.room.settings, state: this.room.state, resumed: !created,
-      players: this.room.players.map((p) => p && { name: p.name, color: p.color, connected: p.connected }),
+      players: this.room.players.map((p) => p && { name: p.name, color: p.color, car: p.car || 'balanced', connected: p.connected }),
     }]));
     this.sendPhones(JSON.stringify(['tv', true]));
     if (created) this.ctx.waitUntil(this.stats().event('room_created', code, '').catch(() => {}));
@@ -150,7 +151,8 @@ export class Room extends DurableObject {
     const name = cleanName(params.get('name') || prev?.name);
     const color = uniqueColor(players, slot, cleanColor(params.get('color') || prev?.color, slot));
     const connId = crypto.randomUUID();
-    players[slot] = { uuid, name, color, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
+    const car = cleanCar(params.get('car') || prev?.car);
+    players[slot] = { uuid, name, color, car, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
     if (reconnect) this.counts.reconnects++;
     this.counts.peakPlayers = Math.max(this.counts.peakPlayers, this.connectedCount());
     await this.save();
@@ -163,9 +165,9 @@ export class Room extends DurableObject {
     pair[1].serializeAttachment({ role: 'phone', slot, connId });
     this.lastSeen.set(pair[1], Date.now());
     pair[1].send(JSON.stringify(['welcome', {
-      slot, name, color, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
+      slot, name, color, car, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
     }]));
-    this.sendTv(['join', slot, name, color, reconnect]);
+    this.sendTv(['join', slot, name, color, reconnect, car]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -196,9 +198,10 @@ export class Room extends DurableObject {
       } else if (m[0] === 'p') {
         p.name = cleanName(m[1]);
         p.color = uniqueColor(this.room.players, att.slot, cleanColor(m[2], att.slot));
+        if (m[3] !== undefined) p.car = cleanCar(m[3]);
         await this.save();
-        this.sendTv(['prof', att.slot, p.name, p.color]);
-        try { ws.send(JSON.stringify(['prof', p.name, p.color])); } catch {} // tell the phone if its colour was changed
+        this.sendTv(['prof', att.slot, p.name, p.color, p.car || 'balanced']);
+        try { ws.send(JSON.stringify(['prof', p.name, p.color, p.car || 'balanced'])); } catch {} // tell the phone if its colour was changed
       }
     } else if (att.role === 'tv') {
       const str = typeof message === 'string' ? message : '';
@@ -244,8 +247,22 @@ export class Room extends DurableObject {
       this.ctx.waitUntil(this.stats().event('results_rejected', this.room.code, chk.error).catch(() => {}));
       return;
     }
+    this.room.runTracks = [...(this.room.runTracks || []), chk.race.track].slice(-12);
+    let cup = null, cupError = null;
+    if (msg.cup) {
+      const c = checkCup(msg.cup, this.room.runTracks, this.room.players);
+      if (c.ok) cup = c.cup; else cupError = c.error;
+    }
+    // The fastest lap's recording (ghost), checked against the real track.
+    let ghost = null;
+    if (msg.ghost) {
+      const e = chk.race.entries.find((x) => x.slot === msg.ghost.slot && x.human);
+      if (e && checkGhost(msg.ghost, chk.race.track, e.bestLap).ok) ghost = { name: e.name, color: e.color, t: msg.ghost.t, s: msg.ghost.s };
+    }
+    await this.save();
     try {
-      const out = await this.stats().saveRace({ ...chk.race, code: this.room.code });
+      const out = await this.stats().saveRace({ ...chk.race, code: this.room.code, cup, ghost });
+      if (cupError) out.cupError = cupError;
       this.sendTv(['saved', out]);
     } catch (e) {
       this.sendTv(['saved', { error: 'storage' }]);
@@ -277,6 +294,7 @@ export class Room extends DurableObject {
     if (prev === 'racing' && state === 'results') { this.counts.races++; this.room.resultsOpen = true; this.room.raceEnd = now; }
     this.room.state = state;
     if (state === 'lobby') {
+      this.room.runTracks = []; // races saved since the lobby (for Grand Prix cups)
       // Back in the lobby: free the slots of players who left during the race.
       this.room.players.forEach((p, i) => {
         if (p && !p.connected) { this.room.players[i] = null; this.sendTv(['leave', i, 'left', true]); }

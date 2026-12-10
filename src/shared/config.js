@@ -75,3 +75,11 @@ export function clampNet(input) {
   }
   return out;
 }
+
+// Car types, chosen on the phone in the lobby. Multipliers on the normal car (KART in tuning.js).
+export const CAR_TYPES = {
+  balanced: { name: 'Balanced', icon: '⚖️', desc: 'Good at everything', top: 1, accel: 1, grip: 1, steer: 1 },
+  speed: { name: 'Speed', icon: '⚡', desc: 'Faster on straights, slides more', top: 1.06, accel: 0.94, grip: 0.8, steer: 0.92 },
+  grip: { name: 'Grip', icon: '🎯', desc: 'Sticks in corners, lower top speed', top: 0.95, accel: 1.08, grip: 1.3, steer: 1.12 },
+};
+export const cleanCar = (c) => (Object.hasOwn(CAR_TYPES, c) ? c : 'balanced');

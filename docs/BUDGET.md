@@ -123,7 +123,7 @@ Both are still under 50 msg/s and over 10 h. This is a calculation from the simu
 
 ### Saved results
 
-Each finished race costs the TV one extra message (`res`) and one Stats call: two requests per race, which is nothing next to the race's own traffic. The `/results` page is cached for 30 s at the edge, so even with many viewers it stays at about 2 Durable Object requests a minute per track/lap view.
+Each finished race (including Grand Prix races, ghost laps and cup results, which ride on the same message) costs the TV one extra message (`res`) and one Stats call: two requests per race, which is nothing next to the race's own traffic. The `/results` page is cached for 30 s at the edge, so even with many viewers it stays at about 2 Durable Object requests a minute per track/lap view.
 
 ## Other limits (not the bottleneck)
 

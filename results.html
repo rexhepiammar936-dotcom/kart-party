@@ -19,8 +19,16 @@
       <ol id="bestLaps" class="board"></ol>
     </section>
     <section class="card">
+      <h2>Record lap <small id="ghostInfo"></small></h2>
+      <canvas id="ghostMap" class="ghostmap" width="560" height="420"></canvas>
+    </section>
+    <section class="card">
       <h2>Fastest races <span class="lapsel">over <select id="lapsSel" aria-label="Number of laps"></select> laps</span></h2>
       <ol id="bestRaces" class="board"></ol>
+    </section>
+    <section class="card wide" id="cupsCard" hidden>
+      <h2>Cup winners <small>Grand Prix</small></h2>
+      <div id="cups" class="cups"></div>
     </section>
     <section class="card wide">
       <h2>Recent races <small>all tracks</small></h2>

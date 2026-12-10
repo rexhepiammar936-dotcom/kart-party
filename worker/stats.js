@@ -31,6 +31,8 @@ export class Stats extends DurableObject {
       CREATE INDEX IF NOT EXISTS entries_lap ON race_entries (track, human, best_lap_ms);
       CREATE INDEX IF NOT EXISTS entries_race ON race_entries (track, laps, human, finished, time_ms);
       CREATE INDEX IF NOT EXISTS entries_id ON race_entries (race_id);
+      CREATE TABLE IF NOT EXISTS ghosts (track TEXT PRIMARY KEY, ts INTEGER, name TEXT, color TEXT, time_ms INTEGER, data TEXT);
+      CREATE TABLE IF NOT EXISTS cups (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, code TEXT, cup TEXT, name TEXT, data TEXT);
     `);
   }
 
@@ -219,12 +221,36 @@ export class Stats extends DurableObject {
         racePb: time != null && p.race != null && time < p.race,
       });
     }
+    // Ghost: kept only if it is the track's fastest recorded lap.
+    let ghostSaved = false;
+    if (race.ghost) {
+      const t = ms(race.ghost.t);
+      const cur = this.sql.exec('SELECT time_ms FROM ghosts WHERE track = ?', race.track).toArray()[0];
+      if (!cur || t < cur.time_ms) {
+        this.sql.exec(`INSERT INTO ghosts (track, ts, name, color, time_ms, data) VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(track) DO UPDATE SET ts = excluded.ts, name = excluded.name, color = excluded.color, time_ms = excluded.time_ms, data = excluded.data`,
+          race.track, now, race.ghost.name, race.ghost.color, t, JSON.stringify(race.ghost.s));
+        ghostSaved = true;
+      }
+    }
+    let cupId = null;
+    if (race.cup) {
+      this.sql.exec('INSERT INTO cups (ts, code, cup, name, data) VALUES (?, ?, ?, ?, ?)', now, race.code || '', race.cup.id, race.cup.name, JSON.stringify(race.cup.entries));
+      cupId = this.sql.exec('SELECT last_insert_rowid() AS id').one().id;
+      this.sql.exec('DELETE FROM cups WHERE id <= ?', cupId - 1000);
+    }
     // Keep the newest MAX_RACES races (the leaderboards come from what is kept).
     const MAX_RACES = 5000;
     const cut = this.sql.exec('SELECT id FROM races ORDER BY id DESC LIMIT 1 OFFSET ?', MAX_RACES).toArray()[0];
     if (cut) { this.sql.exec('DELETE FROM race_entries WHERE race_id <= ?', cut.id); this.sql.exec('DELETE FROM races WHERE id <= ?', cut.id); }
     void day;
-    return { id, records };
+    return { id, records, cupId, ghostSaved };
+  }
+
+  getGhost(track) {
+    this.bump();
+    const g = this.sql.exec('SELECT ts, name, color, time_ms, data FROM ghosts WHERE track = ?', track).toArray()[0];
+    return g ? { track, ts: g.ts, name: g.name, color: g.color, t: g.time_ms / 1000, s: JSON.parse(g.data) } : null;
   }
 
   /** Recent races with their drivers (for the public page and the admin page). */
@@ -252,8 +278,16 @@ export class Stats extends DurableObject {
       bestLaps: this.topLaps(track, 10),
       bestRaces: this.topRaces(track, laps, 10),
       recent: this.recentRaces(20),
+      cups: this.recentCups(10),
     };
   }
+
+  recentCups(limit = 10) {
+    return this.sql.exec('SELECT id, ts, cup, name, data FROM cups ORDER BY id DESC LIMIT ?', limit).toArray()
+      .map((c) => ({ id: c.id, ts: c.ts, cup: c.cup, name: c.name, entries: JSON.parse(c.data) }));
+  }
+
+  deleteGhost(track) { this.bump(); this.sql.exec('DELETE FROM ghosts WHERE track = ?', track); return true; }
 
   deleteRace(id) {
     this.bump();

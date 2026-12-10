@@ -99,3 +99,8 @@ If a WebSocket can't be opened, the client calls `/api/health`, which pings the 
 * **Public page:** `/results` is a static page. It reads `/api/results?track=&laps=`, which the Worker caches at the edge for 30 s. A busy page therefore costs at most about 2 Durable Object requests a minute per track/lap combination.
 * **Admin page:** lists the newest 100 saved races. Any of them can be deleted, which removes its times from the leaderboards.
 * **Trust:** the TV computer runs the race, so the room can't prove a time is real. It does stop made-up names, impossible times, repeated saves and saves without a race.
+
+## Grand Prix and ghosts
+
+* **Cups:** each Grand Prix race is its own `Game`, and the cup state (which race, points) passes from one to the next. The last race's `res` message also carries `{cup: {id, points}}`. The room accepts it only if the races it saved since the lobby end with exactly that cup's tracks, and the points add up to 25 per race (`checkCup` in `src/shared/results.js`).
+* **Ghosts:** the race records each human's laps (x, z and heading every 0.1 s, as integers, in `RaceLogic`). The fastest lap of the race goes with `res` as `ghost`. The room replays it against the real track (`src/shared/ghost.js`): every point must be on the track, it can't move faster than a car can, it must cover one lap of distance, and its length must match the lap time. Stats keeps one ghost per track, the fastest, and serves it at `/api/ghost?track=` (cached for 60 s).

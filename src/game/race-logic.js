@@ -3,7 +3,11 @@
 import { Kart, collideKarts } from './kart.js';
 import { CpuDriver } from './ai.js';
 import { ItemSystem } from './items.js';
+import { CAR_TYPES } from '../shared/config.js';
 import { AI, RACE, TRACK } from './tuning.js';
+
+import { GHOST_DT } from './tuning.js';
+export { GHOST_DT };
 
 export class RaceLogic {
   /**
@@ -21,6 +25,7 @@ export class RaceLogic {
     this.time = -RACE.countdown; // race clock; GO at 0
     this.karts = [];
     this.drivers = [];
+    this.catchUp = !!opts.catchUp;  // lobby option: players far behind the leading player get a little extra speed
     this.events = [];           // [{type, slot, ...}] consumed by the game each frame
     this.firstFinish = null;
     for (let slot = 0; slot < 4; slot++) {
@@ -29,6 +34,9 @@ export class RaceLogic {
       k.cpuControl = !k.human;                      // true while the CPU drives (always for CPU karts)
       k.dist = 0; k.maxCp = 0; k.lap = 0; k.finished = false; k.finishTime = null;
       k.stuckT = 0; k.wrongT = 0; k.offT = 0; k.wrongWay = false; k.lapTimes = []; k.lapStart = 0;
+      k.rec = []; k.recDirty = false; k.bestGhost = null; // ghost recording (see GHOST_DT)
+      if (k.human && opts.cars?.[slot]) k.car = CAR_TYPES[opts.cars[slot]] || CAR_TYPES.balanced;
+      k.weatherGrip = opts.grip || 1; // rain
       // Grid: two columns, humans in front so they start in view of each other.
       this.karts.push(k);
       this.drivers.push(new CpuDriver(k, this.difficulty, this.rng));
@@ -62,6 +70,14 @@ export class RaceLogic {
     if (this.state === 'countdown' && this.time >= 0) { this.state = 'racing'; this.events.push({ type: 'go' }); }
     const racing = this.state !== 'countdown';
     const best = this.bestHumanDist();
+    if (this.catchUp && best != null) {
+      // Up to +CATCHUP.max top speed, growing with the distance behind the leading human (after a free gap).
+      for (const k of this.karts) {
+        if (!k.human || k.finished) { k.catchUp = 1; continue; }
+        const gap = Math.max(0, best - k.dist - RACE.catchUpGap);
+        k.catchUp = 1 + Math.min(RACE.catchUpMax, (gap / RACE.catchUpFull) * RACE.catchUpMax);
+      }
+    }
 
     this.karts.forEach((k, i) => {
       if (k.cpuControl) {
@@ -76,6 +92,13 @@ export class RaceLogic {
     });
     if (racing) {
       for (const k of this.karts) k.update(dt, this.track);
+      // Ghost recording: one sample [x, z, heading] (as integers) every GHOST_DT seconds of the lap.
+      for (const k of this.karts) {
+        if (!k.human || k.finished || k.lap < 1) continue;
+        if (k.cpuControl) k.recDirty = true;
+        const idx = Math.floor((this.time - k.lapStart) / GHOST_DT + 1e-6);
+        if (k.rec.length / 3 <= idx && k.rec.length < 3 * 1800) k.rec.push(Math.round(k.x * 10), Math.round(k.z * 10), Math.round(k.heading * 100));
+      }
       collideKarts(this.karts);
       for (const k of this.karts) k.constrain(this.track);
     }
@@ -109,8 +132,14 @@ export class RaceLogic {
     if (cp > k.maxCp) k.maxCp = cp;
     const lap = k.dist >= 0 ? Math.floor(k.dist / this.L) + 1 : 0;
     if (!k.finished && lap > k.lap && lap >= 1 && k.maxCp >= (lap - 1) * RACE.checkpoints) {
-      if (k.lap >= 1) { k.lapTimes.push(this.time - k.lapStart); }
+      if (k.lap >= 1) {
+        const lt = this.time - k.lapStart;
+        k.lapTimes.push(lt);
+        // Ghost: keep the recording of this player's best lap (only laps they drove themselves).
+        if (k.human && !k.recDirty && k.rec.length > 10 && (!k.bestGhost || lt < k.bestGhost.t)) k.bestGhost = { t: lt, s: k.rec };
+      }
       k.lapStart = this.time;
+      k.rec = []; k.recDirty = !!k.cpuControl;
       k.lap = lap;
       if (lap > this.laps && !k.finished) {
         k.finished = true;

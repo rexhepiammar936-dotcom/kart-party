@@ -141,6 +141,25 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Admin: saved races listed; delete removes a race | tested (curl with an admin login) |
 | On the deployed site | **needs manual test by me**: finish a race, then open `/results` |
 
+## Sound, minimaps, Grand Prix, car types, catch-up, ghosts, weather, intro, podium
+
+| Test | Status |
+|---|---|
+| Car types: Speed fastest on a straight; Grip turns tightest and slides least; unknown types fall back to Balanced | tested (unit test) |
+| Car picked on the phone reaches the room and the race; shown on the TV lobby card and in the race view | tested (headless Chrome phone page: picked Speed, race used its stats) |
+| Catch-up: only humans far behind get up to +8 %; off by default | tested (unit test) |
+| Cup results: refused unless the cup's tracks were the last races saved in that room and points add up; never more than 10 per race | tested (unit test) |
+| Grand Prix in the browser: 3 races (Classic Cup), points and standings after each, winner screen, cup saved and listed on `/results` | tested (headless Chrome) |
+| Ghost recording: a real recorded lap passes the server check; wrong time, missing samples, teleporting, off-track and wrong track are refused | tested (unit test) |
+| Ghost end to end: race → "New ghost saved" → next race shows the ghost car and the "Record lap" message → `/results` draws the record lap | tested (headless Chrome) |
+| Minimap + lap time + best lap in every view | tested (screenshots) |
+| Intro fly-over before the countdown (race clock waits), title with track, cup race and weather | tested (screenshots) |
+| Podium with the top three after a race, confetti, results card on the right | tested (screenshots) |
+| Night (lamp glows, light pools, headlights), Sunset, Rain (streaks, less grip) | tested (screenshots); rain grip uses the same grip code as the car types (unit tested) |
+| Track details: falling leaves (Autumn Woods), lava bubbles (Volcano Ridge), sailing boats (Lagoon Coast) | built and running without errors; tiny on screen in headless Chrome, so **look at them on the real TV** |
+| Sounds and engine hum | **needs manual test by me** (headless Chrome has no speakers): countdown, GO, finish, item pickups, boosts, hits, explosions, engines |
+| FPS with night headlights (4 spotlights) and rain on the real TV computer | **needs manual test by me** (press `D`) |
+
 ## Later phases
 
 | Test | Status |

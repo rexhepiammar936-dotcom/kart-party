@@ -90,6 +90,10 @@ export async function handleAdmin(req, env, url, statsStub) {
 
     if (p === '/admin/api/dashboard' && req.method === 'GET') return json(await statsStub.dashboard());
     if (p === '/admin/api/races' && req.method === 'GET') return json({ races: await statsStub.adminRaces() });
+    if (p === '/admin/api/ghost-delete' && req.method === 'POST') {
+      const { track } = await req.json();
+      return json({ ok: await statsStub.deleteGhost(String(track)) });
+    }
     if (p === '/admin/api/race-delete' && req.method === 'POST') {
       const { id } = await req.json();
       return json({ ok: await statsStub.deleteRace(Number(id) | 0) });

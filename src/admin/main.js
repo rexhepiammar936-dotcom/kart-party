@@ -115,6 +115,12 @@ function renderRaces(races) {
       <td><button class="ghost danger" data-del="${r.id}">Delete</button></td></tr>`).join('')
     : '<tr><td class="muted">No races saved yet.</td></tr>';
 }
+$('ghostTrack').innerHTML = Object.entries(TRACK_INFO).map(([id, t]) => `<option value="${id}">${esc(t.name)}</option>`).join('');
+$('ghostDel').addEventListener('click', async () => {
+  const t = $('ghostTrack').value;
+  if (!confirm(`Delete the record-lap ghost for ${TRACK_INFO[t].name}? The next record lap will become the new ghost.`)) return;
+  try { await api('ghost-delete', { track: t }); alert('Deleted.'); } catch (err) { alert('Could not delete: ' + err.message); }
+});
 $('races').addEventListener('click', async (e) => {
   const id = e.target.closest('[data-del]')?.dataset.del;
   if (!id || !confirm('Delete this race permanently? Its times will be removed from the leaderboards.')) return;

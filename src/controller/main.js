@@ -1,5 +1,5 @@
 // Phone controller.
-import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST } from '../shared/config.js';
+import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST , CAR_TYPES, cleanCar } from '../shared/config.js';
 import { InputSender } from '../shared/input-sender.js';
 import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '../shared/net-util.js';
 import { Tilt, angleToSteer } from './tilt.js';
@@ -13,6 +13,7 @@ const show = (id) => { for (const s of ['scrMsg', 'scrJoin', 'scrPad']) $(s).hid
 let myUuid = store.get('kp_uuid', null);
 if (!myUuid) { myUuid = uuid(); store.set('kp_uuid', myUuid); }
 const profile = store.get('kp_profile', { name: '', color: PLAYER_COLORS[Math.floor(Math.random() * 4)] });
+profile.car = cleanCar(profile.car);
 const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // autoCenter: re-centre the tilt automatically whenever the phone is turned to landscape (on by default on iPhone/iPad).
 const settings = Object.assign({ mode: 'tilt', sens: 1, dead: 3, auto: false, vib: true, center: 0, autoCenter: IS_IOS }, store.get('kp_settings', {}));
@@ -39,6 +40,24 @@ $('codeForm').addEventListener('submit', (e) => {
   else $('msgText').textContent = 'That is not a valid room code. It has 4 letters, shown on the TV.';
 });
 $('msgRetry').addEventListener('click', () => location.reload());
+
+// ---------- car type pickers ----------
+function buildCars(el, onPick) {
+  el.innerHTML = '';
+  for (const [id, c] of Object.entries(CAR_TYPES)) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(id === profile.car));
+    b.innerHTML = `<span class="ci">${c.icon}</span><b>${c.name}</b><small>${c.desc}</small>`;
+    b.addEventListener('click', () => {
+      profile.car = id;
+      saveProfile();
+      el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      onPick?.();
+    });
+    el.appendChild(b);
+  }
+}
 
 // ---------- colour pickers ----------
 function buildColors(el, onPick) {
@@ -74,7 +93,7 @@ function setConn(ok, text) {
 }
 
 function connect() {
-  const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color });
+  const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color, car: profile.car });
   const sock = new WebSocket(wsUrl(`/ws/${code}?${q}`));
   ws = sock;
   let opened = false;
@@ -122,7 +141,7 @@ function onMessage(m) {
       net = w.settings || { ...DEFAULT_NET };
       sender.setNet(net);
       sender.resetConnection();
-      profile.name = w.name; profile.color = w.color;
+      profile.name = w.name; profile.color = w.color; if (w.car) profile.car = w.car;
       applyIdentity();
       setConn(true, 'Connected');
       $('tvBanner').hidden = w.tv;
@@ -131,7 +150,7 @@ function onMessage(m) {
       break;
     }
     case 'tv': $('tvBanner').hidden = !!m[1]; break;
-    case 'prof': profile.name = m[1]; profile.color = m[2]; applyIdentity(); break;
+    case 'prof': profile.name = m[1]; profile.color = m[2]; if (m[3]) profile.car = m[3]; applyIdentity(); break;
     case 'b': {
       const b = m[1];
       const me = b.p.find((x) => x[0] === mySlot);
@@ -467,6 +486,7 @@ $('gearBtn').addEventListener('click', () => {
   $('auto').checked = settings.auto; $('vib').checked = settings.vib; $('autoCenter').checked = settings.autoCenter;
   $('nameEdit').value = profile.name;
   buildColors($('colorsEdit'), sendProfile);
+  buildCars($('carsEdit'), sendProfile);
   $('scrSettings').hidden = false;
 });
 $('closeSettings').addEventListener('click', () => {
@@ -484,7 +504,7 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
 }));
 function sendProfile() {
   applyIdentity();
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(['p', profile.name, profile.color]));
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(['p', profile.name, profile.color, profile.car]));
 }
 
 // ---------- start ----------
@@ -494,6 +514,7 @@ if (!code) {
   $('joinCode').textContent = code;
   $('nameInput').value = profile.name;
   buildColors($('colors'));
+  buildCars($('cars'));
   show('scrJoin');
   // Returning player (e.g. page refresh mid-race): skip the form only if they joined this room before.
   const last = store.get('kp_last_room', null);

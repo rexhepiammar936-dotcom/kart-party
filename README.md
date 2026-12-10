@@ -17,6 +17,31 @@ Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflar
 
 TV keys: `P` pause, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second, hours per day), `Esc` leave the race.
 
+## Lobby options
+
+* **Mode:**
+  * Single race.
+  * **Grand Prix:** Classic Cup (Meadow GP, Sunset Dunes, Alpine Twist), Wild Cup (Autumn Woods, Volcano Ridge, Lagoon Coast), or Grand Tour (all six). Each race gives 10/7/5/3 points, and the cup standings show after every race. The winner is saved and listed on `/results`.
+* **Track, laps, CPU level, items.**
+* **Weather:** Day, Sunset, Night (lamp light and headlights), Rain (less grip), or Random.
+* **Ghost:** a see-through car drives the track's record lap. The record holder's lap is saved automatically when someone beats it, and `/results` shows it driving on a map.
+* **Catch-up:** players far behind the leading player get up to +8% top speed.
+* **Sound:** effects plus an engine hum for each player's car. `M` on the TV switches sound on or off.
+
+**On the phone:** pick a car type when joining, or later in ⚙ settings; it counts from the next race.
+
+| Car | Top speed | Acceleration | Grip | Steering |
+|---|---|---|---|---|
+| ⚖️ Balanced | 100% | 100% | 100% | 100% |
+| ⚡ Speed | +6% | −6% | −20% | −8% |
+| 🎯 Grip | −5% | +8% | +30% | +12% |
+
+**Every race:**
+
+* It opens with a 3.5 s camera fly-over (`Enter` on the TV skips it).
+* Every player's view has a minimap, the current lap time and their best lap.
+* It ends on a podium with the top three.
+
 ## Documentation
 
 | File | What's in it |

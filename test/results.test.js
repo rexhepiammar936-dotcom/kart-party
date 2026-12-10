@@ -60,3 +60,42 @@ test('a real simulated race passes the checks (no false rejections), on every tr
     assert.ok(r.ok, `${id}: ${r.error}`);
   }
 });
+
+import { checkCup, CUPS, CUP_POINTS } from '../src/shared/results.js';
+test('cup results: accepted only after the cup\'s races, points must add up', () => {
+  const pl = [{ name: 'Ammar', color: '#e6402e' }, null, null, null];
+  const ok = checkCup({ id: 'classic', points: [27, 21, 15, 12] }, ['alpine', ...CUPS.classic.tracks], pl);
+  assert.ok(ok.ok, ok.error);
+  assert.deepEqual(ok.cup.entries.map((e) => [e.name, e.place]), [['Ammar', 1], ['Nova', 2], ['Pip', 3], ['Rex', 4]]);
+  assert.equal(checkCup({ id: 'classic', points: [27, 21, 15, 12] }, ['meadow', 'dunes'], pl).error, 'cup_races_missing');
+  assert.equal(checkCup({ id: 'classic', points: [27, 21, 15, 12] }, ['meadow', 'alpine', 'dunes'], pl).error, 'cup_races_missing');
+  assert.equal(checkCup({ id: 'classic', points: [30, 21, 15, 12] }, CUPS.classic.tracks, pl).error, 'bad_points');
+  assert.equal(checkCup({ id: 'classic', points: [31, 21, 15, 8] }, CUPS.classic.tracks, pl).error, 'bad_points', 'more than 10 per race');
+  assert.equal(checkCup({ id: 'moon', points: [27, 21, 15, 12] }, CUPS.classic.tracks, pl).error, 'unknown_cup');
+  assert.equal(CUP_POINTS.reduce((a, b) => a + b), 25);
+  for (const c of Object.values(CUPS)) for (const t of c.tracks) assert.ok(TRACK_INFO[t], t);
+});
+
+import { checkGhost } from '../src/shared/ghost.js';
+test('ghost laps: a real recorded lap passes; forged, off-track or teleporting ones are refused', () => {
+  const track = new TrackPath(TRACKS.alpine);
+  let seed = 9;
+  const race = new RaceLogic(track, { laps: 2, difficulty: 'hard', humans: new Set([0]), rng: () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; } });
+  // Let a CPU-style driver steer the human kart by copying the AI's inputs (recorded as a human lap).
+  const k = race.karts[0];
+  for (let t = 0; t < 300 && !k.bestGhost; t += 1 / 120) {
+    race.drivers[0].think(1 / 120, track, race.karts, 0);
+    const inp = { ...k.input };
+    race.update(1 / 120, () => inp);
+  }
+  assert.ok(k.bestGhost, 'a lap was recorded');
+  const g = { slot: 0, t: k.bestGhost.t, s: k.bestGhost.s };
+  const best = Math.min(...k.lapTimes);
+  assert.deepEqual(checkGhost(g, 'alpine', best), { ok: true });
+  assert.equal(checkGhost(g, 'alpine', best - 1).error, 'ghost_time');
+  assert.equal(checkGhost({ ...g, s: g.s.slice(0, g.s.length / 2) }, 'alpine', best).error, 'ghost_samples');
+  const tele = [...g.s]; tele[300] += 400; // one sample 40 m off
+  assert.ok(['ghost_jump', 'ghost_off_track'].includes(checkGhost({ ...g, s: tele }, 'alpine', best).error));
+  assert.equal(checkGhost(g, 'meadow', best).error === undefined, false, 'wrong track is refused');
+  assert.equal(checkGhost({ ...g, s: [1, 2] }, 'alpine', best).error, 'bad_ghost');
+});

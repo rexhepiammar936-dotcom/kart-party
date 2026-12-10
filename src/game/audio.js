@@ -3,8 +3,10 @@
 // can't restart within `gap` ms, and at most MAX_VOICES sounds play at once, so four players firing
 // items at the same time stays a mix rather than a wall of noise.
 const MAX_VOICES = 14;
-// Sounds are switched off for now. Set to true to bring them back (and unhide the lobby's Sound option).
-export const SOUND_ENABLED = false;
+export const SOUND_ENABLED = true;
+// Only these effects play (the rest of RECIPES stays available but silent). Kept to the ones that tell
+// you something happened, so four players don't make a wall of noise.
+const ENABLED = new Set(['box', 'got', 'boost', 'miniturbo', 'rocket', 'explosion', 'pop', 'spin', 'slip', 'shieldOn', 'shieldPop', 'star', 'coin', 'countdown', 'go', 'finish']);
 
 export class Sfx {
   constructor() {
@@ -79,7 +81,7 @@ export class Sfx {
   /** Play a named effect. `gain` scales it (e.g. quieter for CPU cars). */
   play(name, gain = 1) {
     const recipe = RECIPES[name];
-    if (!SOUND_ENABLED || !recipe || this.muted) return;
+    if (!SOUND_ENABLED || !recipe || this.muted || !ENABLED.has(name)) return;
     const c = this.ensure();
     if (!c || c.state !== 'running') return;
     const now = performance.now();
@@ -92,6 +94,43 @@ export class Sfx {
     this.voices++;
     const dur = recipe.play(this, c.currentTime + 0.005, out);
     setTimeout(() => { this.voices--; out.disconnect(); }, (dur + 0.1) * 1000);
+  }
+
+  /**
+   * Engine hum for one car: two detuned sawtooth oscillators through a low-pass filter. Pitch and
+   * brightness follow the speed (0..1). Call every frame with on = false to fade it out.
+   */
+  engine(i, speed01, on, vol = 1) {
+    if (!SOUND_ENABLED) return;
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    this.engines ||= [];
+    let e = this.engines[i];
+    if (!e) {
+      if (!on) return;
+      const g = c.createGain(); g.gain.value = 0;
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2;
+      const o1 = c.createOscillator(), o2 = c.createOscillator();
+      o1.type = o2.type = 'sawtooth';
+      o1.connect(f); o2.connect(f); f.connect(g).connect(this.master);
+      o1.start(); o2.start();
+      e = this.engines[i] = { g, f, o1, o2 };
+    }
+    const t = c.currentTime;
+    const s = Math.max(0, Math.min(1.3, speed01));
+    const f0 = 55 + s * 95;                      // ~55 Hz idle → ~180 Hz flat out
+    e.o1.frequency.setTargetAtTime(f0, t, 0.05);
+    e.o2.frequency.setTargetAtTime(f0 * 1.505, t, 0.05); // a fifth above, slightly detuned
+    e.f.frequency.setTargetAtTime(300 + s * 900, t, 0.05);
+    e.g.gain.setTargetAtTime(on && !this.muted ? 0.035 * vol * (0.6 + 0.4 * s) : 0, t, 0.08);
+  }
+
+  stopEngines() {
+    for (const e of this.engines || []) {
+      if (!e) continue;
+      try { e.o1.stop(); e.o2.stop(); e.g.disconnect(); } catch {}
+    }
+    this.engines = [];
   }
 
   dispose() {
@@ -147,5 +186,8 @@ const RECIPES = {
   } },
   magnet: { vol: 0.28, play(s, t, o) { s.tone('sine', 220, 440, t, 0.4, 0.3, o); s.tone('sine', 223, 445, t, 0.4, 0.3, o); return 0.45; } },
   coin: { vol: 0.22, gap: 50, play(s, t, o) { s.tone('square', NOTE(88), NOTE(88), t, 0.05, 0.3, o); s.tone('square', NOTE(95), NOTE(95), t + 0.05, 0.14, 0.3, o); return 0.2; } },
+  countdown: { vol: 0.35, play(s, t, o) { s.tone('square', NOTE(69), NOTE(69), t, 0.18, 0.4, o); return 0.2; } },
+  go: { vol: 0.4, play(s, t, o) { s.tone('square', NOTE(81), NOTE(81), t, 0.45, 0.4, o); return 0.5; } },
+  finish: { vol: 0.35, play(s, t, o) { [72, 76, 79, 84].forEach((n, i) => s.tone('triangle', NOTE(n), NOTE(n), t + i * 0.1, 0.3, 0.45, o)); return 0.7; } },
   driftSwitch: { vol: 0.18, play(s, t, o) { s.noise(t, 0.12, 0.4, o, { type: 'bandpass', f0: 2500, f1: 1500, q: 4 }); return 0.14; } },
 };

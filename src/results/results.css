@@ -37,3 +37,11 @@ h2 small, .lapsel { font-size: 14px; color: var(--muted); font-style: normal; fo
 .muted { color: var(--muted); }
 .center { text-align: center; }
 footer { margin-top: 20px; font-size: 13px; }
+
+.cups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.cupres ol { list-style: none; margin: 0; padding: 0; }
+.cupres li { padding: 4px 0; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 4px; }
+.cupres li b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.cupres li.top { color: var(--gold); font-weight: 800; }
+.cupres em { font-style: normal; font-size: 0.8em; color: var(--muted); }
+.ghostmap { width: 100%; height: auto; display: block; background: #141a2e; border-radius: 12px; }

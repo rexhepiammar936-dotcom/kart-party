@@ -1,10 +1,11 @@
 // TV page: lobby (room code + QR, live input bars, budget overlay) and the race.
 import qrcode from 'qrcode-generator';
 import { RoomClient } from './room-client.js';
-import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours } from '../shared/config.js';
+import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours , CAR_TYPES } from '../shared/config.js';
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
+import { CUPS } from '../shared/results.js';
 
 const $ = (id) => document.getElementById(id);
 const room = new RoomClient();
@@ -65,7 +66,8 @@ function renderPlayers() {
     const s = slotEls[i];
     s.root.classList.toggle('empty', !p);
     s.root.classList.toggle('away', !!p && !p.connected);
-    s.name.textContent = p ? p.name : `Player ${i + 1}`;
+    s.name.textContent = p ? `${p.name} ${CAR_TYPES[p.car || 'balanced']?.icon || ''}` : `Player ${i + 1}`;
+    s.name.title = p ? `${CAR_TYPES[p.car || 'balanced']?.name} car` : '';
     s.swatch.style.background = p ? p.color : '#444';
     s.root.style.borderColor = p?.connected ? p.color : 'transparent';
     s.state.textContent = !p ? 'Waiting…' : p.connected ? 'Connected' : 'Disconnected';
@@ -132,28 +134,40 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on' }, store.get('kp_tv_opts', {}));
+const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day' }, store.get('kp_tv_opts', {}));
+$('optMode').value = opts.mode;
+const syncMode = () => { $('optTrack').disabled = opts.mode !== 'single'; };
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
-$('optItems').value = opts.items; $('optSound').value = sfx.muted ? 'off' : 'on';
-for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items']]) {
-  $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); });
+$('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optSound').value = sfx.muted ? 'off' : 'on';
+for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather']]) {
+  $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); syncMode(); updateStart(); });
 }
+syncMode();
 $('optSound').addEventListener('change', (e) => { if ((e.target.value === 'off') !== sfx.muted) sfx.toggleMute(); });
 function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;
   const b = $('startBtn');
   b.disabled = !models || n === 0 || !!game;
-  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `Start race (${n} player${n > 1 ? 's' : ''} + ${4 - n} CPU)`;
+  const what = CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : 'Start race';
+  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''} + ${4 - n} CPU)`;
 }
 room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);
 function startRace() {
   if (game || !models) return;
+  // Grand Prix: one Game per race; the cup state (which race, points) is passed from race to race.
+  const gp = CUPS[opts.mode] ? { cup: opts.mode, index: 0, points: [0, 0, 0, 0] } : null;
+  launch(gp);
+}
+function launch(gp) {
   $('game').hidden = false;
   sfx.ensure(); // the Start click/Enter press allows audio
+  const track = gp ? CUPS[gp.cup].tracks[gp.index] : opts.track;
   game = new Game({
-    container: $('game'), room, models,
-    options: { track: opts.track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off' },
+    container: $('game'), room, models, gp,
+    onNext: (next) => { game = null; launch(next); },
+    options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off',
+      weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
     onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
   });
   window.__kpGame = game; // handy for debugging in the browser console

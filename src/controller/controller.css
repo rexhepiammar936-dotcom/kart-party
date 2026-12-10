@@ -88,3 +88,11 @@ input[type=text], .field input, .code-form input, #nameEdit { font: inherit; fon
 .drift-ind { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); font-size: min(6vh, 26px); font-weight: 900; font-style: italic;
   padding: 4px 14px; border-radius: 12px; background: #000a; color: var(--dcol, #fff); white-space: nowrap; transition: color .15s; pointer-events: none; }
 .calib { z-index: 2; }
+
+/* car type picker */
+.cars { display: flex; gap: 8px; width: min(100%, 520px); }
+.cars button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 8px 6px; border-radius: 12px; border: 2px solid #ffffff22; background: #ffffff10; color: #fff; font: inherit; }
+.cars button[aria-checked="true"] { border-color: var(--me, #ffd84a); background: #ffffff22; }
+.cars .ci { font-size: 22px; line-height: 1; }
+.cars b { font-size: 14px; }
+.cars small { font-size: 10px; color: #c8d0ea; text-align: center; line-height: 1.2; }

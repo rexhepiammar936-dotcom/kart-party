@@ -138,3 +138,27 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .res-saved.err { color: #ffb3a8; }
 .results .badge { display: inline-block; font-size: 0.65em; font-weight: 800; background: #ffd84a; color: #2a1a00; border-radius: 0.4em; padding: 0.1em 0.45em; margin-left: 0.3em; vertical-align: middle; }
 .res-link { color: #ffd84a; margin-left: 0.6em; text-decoration: none; font-weight: 700; }
+
+/* lap time + per-player minimap (right side, under the lap counter) */
+.vp-time { position: absolute; right: 0.9em; top: 7.3em; text-align: right; font-weight: 900; font-style: italic; text-shadow: 0 2px 4px #0008; }
+.vp-time b { display: block; font-size: 1.3em; font-variant-numeric: tabular-nums; }
+.vp-time span { font-size: 0.85em; color: #ffd84a; font-variant-numeric: tabular-nums; }
+.vp-map { position: absolute; right: 0.6em; top: 10.2em; opacity: 0.92; pointer-events: none; }
+
+/* Grand Prix results */
+.hud-center.results.cup { min-width: 52rem; }
+.cup-cols { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.6rem; align-items: start; }
+.cup-cols h3 { margin: 0 0 0.3rem; font-size: 1rem; color: var(--muted); }
+.results td.pts { font-weight: 900; color: #ffd84a; }
+.results .standing tr.winner td { font-size: 1.15em; color: #ffd84a; }
+.cup-winner { font-size: 1.6rem; font-weight: 900; margin: -0.2rem 0 0.8rem; color: #ffd84a; }
+.results .muted { color: var(--muted); font-size: 0.8em; }
+.res-saved .err { color: #ffb3a8; }
+
+/* intro title during the fly-over */
+.hud-center.intro { font-size: 4.5rem; font-weight: 900; font-style: italic; text-shadow: 0 0.06em 0.15em #000a; color: #fff; top: 30%; }
+.hud-center.intro small { display: block; font-size: 1.4rem; font-style: normal; font-weight: 700; color: #ffd84a; margin-top: 0.3rem; }
+/* podium: players' views hidden, results card on the right */
+.hud-root.podium .vp, .hud-root.podium .spare { display: none; }
+.hud-root.podium .hud-center.results { left: auto; right: 3%; transform: translate(0, -50%); }
+.hud-root.podium.dim { }
