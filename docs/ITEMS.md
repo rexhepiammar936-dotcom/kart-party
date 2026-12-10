@@ -49,7 +49,7 @@ Boxes respawn 3 s after being taken. If several cars reach a box in the same phy
   * explosions come from a fixed pool
   * shield bubbles and magnet rings are attached to each car
 * **`src/game/particles.js`**: all sparks, flames, smoke and trails go through four particle systems, each a fixed-size ring buffer with one draw call. The skid marks are a ring buffer of quads, also one draw call.
-* **`src/game/audio.js`**: the sound effects are synthesised with the Web Audio API, so there are no audio files and nothing to license. A sound can't restart within 50–120 ms, at most 14 play at once, and a compressor keeps the volume in check. CPU cars play at about half volume. Press `M` on the TV, or use the lobby's **Sound** option, to mute.
+* **`src/game/audio.js`** (**switched off for now**: `SOUND_ENABLED = false`; the lobby's Sound option is hidden): the sound effects are synthesised with the Web Audio API, so there are no audio files and nothing to license. A sound can't restart within 50–120 ms, at most 14 play at once, and a compressor keeps the volume in check. CPU cars play at about half volume.
 
 Collision with items is plain distance checks against each car's two body circles (the same ones used for car-to-car hits). Collisions never come from model geometry.
 
@@ -81,8 +81,8 @@ The TV computer runs the only simulation of the race, and every player watches t
 
 On the phone:
 
-* The **ITEM button** sits top-left on the steering panel, for the left thumb.
-  * No item: grey, and it sends nothing.
+* The **ITEM button** is the top half of the left button column; BRAKE is the bottom half.
+  * No item: grey "ITEM", and it sends nothing.
   * Rolling: the icons spin.
   * Ready: gold and pulsing, showing the item's icon and name.
   * Tapped: it pops and gives a short vibration.

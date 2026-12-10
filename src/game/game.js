@@ -561,7 +561,6 @@ export class Game {
 
   key(e) {
     if (e.key === 'p' || e.key === 'P') this.togglePause('the host');
-    if (e.key === 'm' || e.key === 'M') this.toast(sfx.toggleMute() ? 'Sound off (M)' : 'Sound on (M)', 1500);
     if (e.key === '[' || e.key === ']') {
       this.opts.renderScale = Math.max(0.5, Math.min(1.5, (this.opts.renderScale || 1) + (e.key === ']' ? 0.1 : -0.1)));
       this.resize();

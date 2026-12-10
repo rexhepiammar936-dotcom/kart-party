@@ -209,7 +209,6 @@ function updateButtons() {
   }
   document.querySelectorAll('.pbtn').forEach((el) => el.classList.toggle('active', [...held.values()].includes(el.dataset.btn)));
   $('pauseBtn').classList.toggle('active', [...held.values()].includes('PAUSE'));
-  $('itemBtn').classList.toggle('active', [...held.values()].includes('ITEM'));
   updateDriftPrediction(mask);
 }
 
@@ -230,7 +229,7 @@ function setItem(it) {
   btn.classList.toggle('rolling', it === '?');
   btn.classList.toggle('ready', !!it && it !== '?');
   $('itemIcon').textContent = it && it !== '?' ? ITEM_DEFS[it]?.icon || '?' : '';
-  $('itemName').textContent = !it ? 'No item' : it === '?' ? '…' : it === 'bomb' ? 'Bomb · +BRAKE = back' : ITEM_DEFS[it]?.name || it;
+  $('itemName').textContent = !it ? 'ITEM' : it === '?' ? '' : it === 'bomb' ? 'Bomb (+BRAKE = back)' : ITEM_DEFS[it]?.name || it;
   btn.setAttribute('aria-label', it && it !== '?' ? `Use ${ITEM_DEFS[it]?.name}` : 'No item');
   if (it && it !== '?') vibrate([15, 25, 15]);
 }
@@ -312,7 +311,7 @@ function bindButton(el, name, allow) {
   el.addEventListener('lostpointercapture', up);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-document.querySelectorAll('.pbtn').forEach((el) => bindButton(el, el.dataset.btn));
+document.querySelectorAll('.pbtn:not(.item)').forEach((el) => bindButton(el, el.dataset.btn));
 bindButton($('pauseBtn'), 'PAUSE');
 bindButton($('itemBtn'), 'ITEM', () => {
   // Only an item in hand can be used; otherwise the button is disabled (sends nothing).

@@ -4,7 +4,7 @@ A party kart racer for one big screen. Open the site on a computer connected to 
 
 Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflare's **free** Workers plan (no credit card).
 
-> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 3 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins), sound effects and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
+> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 3 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins) and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
 
 ## How to play
 
@@ -12,10 +12,10 @@ Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflar
 2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour and taps **Join game**.
 3. Turn the phone sideways. Steer by tilting it like a steering wheel (tap **Centre** to set straight ahead) or switch to touch steering in ⚙ settings.
 4. On the TV, choose the track (Meadow GP, Sunset Dunes or Alpine Twist, all built from Grand Prix track pieces), laps, CPU difficulty and the 2-player split, then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
-5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. To switch the drift to the other side, keep holding DRIFT and steer firmly the other way. **Items:** drive through the floating ? boxes, then tap the round ITEM button (top left of the phone). Hold BRAKE while tapping to throw a bomb backwards. Coins add a little top speed. PAUSE pauses for everyone.
+5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. To switch the drift to the other side, keep holding DRIFT and steer firmly the other way. **Items:** drive through the floating ? boxes, then tap ITEM (above BRAKE on the phone). Hold BRAKE while tapping to throw a bomb backwards. Coins add a little top speed. PAUSE pauses for everyone.
 6. **Results:** Rematch (Enter on the TV, or DRIFT on a phone) or Back to lobby (Esc, or BRAKE on a phone).
 
-TV keys: `M` sound on/off, `P` pause, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second, hours per day), `Esc` leave the race.
+TV keys: `P` pause, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second, hours per day), `Esc` leave the race.
 
 ## Documentation
 

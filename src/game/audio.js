@@ -3,6 +3,8 @@
 // can't restart within `gap` ms, and at most MAX_VOICES sounds play at once, so four players firing
 // items at the same time stays a mix rather than a wall of noise.
 const MAX_VOICES = 14;
+// Sounds are switched off for now. Set to true to bring them back (and unhide the lobby's Sound option).
+export const SOUND_ENABLED = false;
 
 export class Sfx {
   constructor() {
@@ -20,6 +22,7 @@ export class Sfx {
 
   /** Browsers only allow audio after a click/key press; call from one (the Start button does). */
   ensure() {
+    if (!SOUND_ENABLED) return null;
     if (!this.ctx) {
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) return null;
@@ -76,7 +79,7 @@ export class Sfx {
   /** Play a named effect. `gain` scales it (e.g. quieter for CPU cars). */
   play(name, gain = 1) {
     const recipe = RECIPES[name];
-    if (!recipe || this.muted) return;
+    if (!SOUND_ENABLED || !recipe || this.muted) return;
     const c = this.ensure();
     if (!c || c.state !== 'running') return;
     const now = performance.now();
