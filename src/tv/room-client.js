@@ -154,6 +154,9 @@ export class RoomClient extends EventTarget {
         if (changed) this.emit('buttons', { slot, buttons, changed });
         break;
       }
+      case 'admin': // the admin pressed a button for this room (e.g. start the race)
+        this.emit('admin', m[1]);
+        break;
       case 'opts': // race settings changed on the admin page
         this.emit('opts', m[1] || {});
         break;

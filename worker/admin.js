@@ -106,6 +106,13 @@ export async function handleAdmin(req, env, url, statsStub) {
       const r = await stub.fetch('https://room/internal/opts', { method: 'POST', body: JSON.stringify(opts || {}) });
       return json(await r.json());
     }
+    if ((p === '/admin/api/room-start' || p === '/admin/api/kick') && req.method === 'POST') {
+      const body = await req.json();
+      if (!/^[A-Z]{4}$/.test(body.code || '')) return json({ error: 'bad code' }, 400);
+      const stub = env.ROOM.get(env.ROOM.idFromName(body.code));
+      const r = await stub.fetch(`https://room/internal/${p.endsWith('kick') ? 'kick' : 'start'}`, { method: 'POST', body: JSON.stringify({ slot: body.slot }) });
+      return json(await r.json());
+    }
     if (p === '/admin/api/close' && req.method === 'POST') {
       const { code } = await req.json();
       if (!/^[A-Z]{4}$/.test(code || '')) return json({ error: 'bad code' }, 400);

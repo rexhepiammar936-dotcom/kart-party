@@ -32,3 +32,5 @@ button.danger { background: #c33; }
 .room-opts { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid #ffffff1a; }
 .room-opts label { display: flex; gap: 0.35rem; align-items: center; font-size: 0.9em; }
 .room-opts .note { flex-basis: 100%; font-size: 0.8em; }
+.kick { font-size: 0.75em; padding: 0.1em 0.5em; margin-left: 0.3em; }
+[data-start] { margin-left: auto; }

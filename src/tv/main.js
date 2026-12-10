@@ -197,6 +197,7 @@ function updateStart() {
 }
 room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);
+room.addEventListener('admin', (e) => { if (e.detail === 'start' && !$('startBtn').disabled) startRace(); });
 function startRace() {
   if (game || !models) return;
   // Grand Prix: one Game per race; the cup state (which race, points) is passed from race to race.

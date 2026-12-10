@@ -83,6 +83,33 @@ export class Room extends DurableObject {
       return Response.json({ ok: true, gameOpts: this.room.gameOpts, tv: !!this.tv() });
     }
 
+    // Admin: start the race on this room's TV (only from the lobby; the TV checks it has players).
+    if (url.pathname === '/internal/start' && this.room) {
+      this.counts.internal++;
+      const tv = !!this.tv();
+      if (tv && this.room.state === 'lobby') this.sendTv(['admin', 'start']);
+      return Response.json({ ok: tv && this.room.state === 'lobby', tv, state: this.room.state });
+    }
+
+    // Admin: remove a player. Their phone is told and disconnected, and can't rejoin this room.
+    if (url.pathname === '/internal/kick' && this.room) {
+      this.counts.internal++;
+      const { slot } = await request.json().catch(() => ({}));
+      const p = Number.isInteger(slot) ? this.room.players[slot] : null;
+      if (!p) return Response.json({ ok: false, error: 'no_player' }, { status: 404 });
+      this.room.kicked = [...(this.room.kicked || []), p.uuid].slice(-32);
+      this.room.players[slot] = null;
+      await this.save();
+      for (const ws of this.ctx.getWebSockets('phone')) {
+        const att = ws.deserializeAttachment() || {};
+        if (att.slot !== slot) continue;
+        try { ws.send(JSON.stringify(['err', 'kicked'])); ws.close(4005, 'kicked'); } catch {}
+      }
+      this.sendTv(['leave', slot, 'kicked', true]);
+      this.ctx.waitUntil(this.flushStats(false));
+      return Response.json({ ok: true, name: p.name });
+    }
+
     if (url.pathname === '/internal/close') {
       this.counts.internal++;
       await this.closeRoom('closed_by_admin');
@@ -148,6 +175,7 @@ export class Room extends DurableObject {
     if (!this.room) return this.rejectSocket('room_not_found');
     const uuid = String(params.get('uuid') || '').slice(0, 64);
     if (uuid.length < 8) return this.rejectSocket('bad_uuid');
+    if (this.room.kicked?.includes(uuid)) return this.rejectSocket('kicked');
     const players = this.room.players;
 
     let slot = players.findIndex((p) => p && p.uuid === uuid);

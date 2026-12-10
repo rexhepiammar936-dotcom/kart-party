@@ -206,3 +206,5 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .settings-panel h3 { margin: 0 0 0.2rem; font-size: 1.2rem; }
 .settings-panel .opt { justify-content: space-between; gap: 1.2rem; }
 .settings-panel .btn { justify-self: end; margin-top: 0.3rem; }
+/* drift label low in the view, under the car */
+.vp.L .vp-drift, .vp.R .vp-drift { bottom: 2.3em; font-size: 1.1em; }

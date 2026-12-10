@@ -58,8 +58,10 @@ function render(d) {
     <div class="room">
       <h3>${esc(r.code)} <span class="pill">${esc(r.state)}</span>
         <span class="${r.tvConnected ? 'on' : 'off'}">TV ${r.tvConnected ? 'connected' : 'disconnected'}</span>
+        ${r.state === 'lobby' && r.tvConnected && r.players.length ? `<button data-start="${esc(r.code)}">Start race</button>` : ''}
         <button class="danger" data-close="${esc(r.code)}">Close room</button></h3>
-      <div class="muted">Players: ${r.players.length ? r.players.map((p) => `<span class="${p.connected ? 'on' : 'off'}">${esc(p.name)} (${p.connected ? 'connected' : 'disconnected'})</span>`).join(', ') : 'none'}</div>
+      <div class="muted">Players: ${r.players.length ? r.players.map((p) => `<span class="${p.connected ? 'on' : 'off'}">${esc(p.name)} (${p.connected ? 'connected' : 'disconnected'})</span>
+        <button class="kick" data-kick="${esc(r.code)}" data-slot="${p.slot}" data-name="${esc(p.name)}">Kick</button>`).join(' · ') : 'none'}</div>
       <div class="muted">Race time: ${r.raceStartedAt ? fmt((d.now - r.raceStartedAt) / 1000) + ' s (current race)' : '—'} ·
         ${fmt(r.msgsPerSec, 1)} incoming msg/s · avg phone→TV→phone latency ${r.latencyMs == null ? '—' : r.latencyMs + ' ms'} ·
         reported ${fmt((d.now - r.updated) / 1000)} s ago</div>
@@ -168,4 +170,26 @@ $('live').addEventListener('submit', async (e) => {
     f.classList.remove('dirty');
   } catch (err) { btn.textContent = 'Failed: ' + err.message; }
   setTimeout(() => { btn.disabled = false; btn.textContent = 'Apply to this room'; }, 2500);
+});
+
+// Start race / kick player
+$('live').addEventListener('click', async (e) => {
+  const start = e.target.closest('[data-start]'), kick = e.target.closest('[data-kick]');
+  if (start) {
+    start.disabled = true; start.textContent = 'Starting…';
+    try {
+      const r = await api('room-start', { code: start.dataset.start });
+      start.textContent = r.ok ? 'Started ✓' : !r.tv ? 'TV offline' : `Not in the lobby (${r.state})`;
+    } catch (err) { start.textContent = 'Failed: ' + err.message; }
+    setTimeout(refresh, 2500);
+  }
+  if (kick) {
+    if (!confirm(`Remove ${kick.dataset.name} from room ${kick.dataset.kick}? They can't rejoin this room.`)) return;
+    kick.disabled = true;
+    try {
+      const r = await api('kick', { code: kick.dataset.kick, slot: +kick.dataset.slot });
+      kick.textContent = r.ok ? 'Kicked ✓' : 'Already gone';
+    } catch (err) { kick.textContent = 'Failed: ' + err.message; }
+    setTimeout(refresh, 1500);
+  }
 });

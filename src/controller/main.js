@@ -124,6 +124,7 @@ function handleError(err) {
     room_not_found: 'Room not found, check the code on the TV.',
     room_full: 'This room is full (4 players). Wait for the next game or ask someone to leave.',
     closed: 'The TV closed this room. Scan the new QR code on the TV to join again.',
+    kicked: 'You were removed from this room by the admin.',
   };
   if (texts[err]) {
     showMessage(texts[err], { codeForm: err !== 'room_full', retry: err === 'room_full' });
