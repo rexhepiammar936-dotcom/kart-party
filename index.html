@@ -32,7 +32,11 @@
 
       <aside class="racecard" aria-label="Race settings">
         <label class="opt field field-track"><span>Track</span><select id="optTrack"><option value="meadow">Meadow GP</option><option value="dunes">Sunset Dunes</option><option value="alpine">Alpine Twist</option><option value="woods">Autumn Woods</option><option value="volcano">Volcano Ridge</option><option value="lagoon">Lagoon Coast</option><option value="city">City Circuit</option><option value="snow">Snow Peak (icy)</option></select></label>
-        <button id="racesBtn" class="field field-btn field-track" aria-expanded="false" aria-controls="racesPanel" hidden><span>Custom cup</span><b><i id="racesSum"></i>, edit the list</b></button>
+        <div id="racesBox" class="field field-track races-box" hidden>
+          <span>Custom cup, <i id="racesSum"></i></span>
+          <ol id="racesPreview" class="races-preview"></ol>
+          <button id="racesBtn" class="edit-races" aria-expanded="false" aria-controls="racesPanel">✎ Edit races</button>
+        </div>
         <div class="rc-rows">
           <label class="opt field"><span>Laps</span><select id="optLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
           <label class="opt field"><span>CPU racers</span><select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="off">Off (players only)</option></select></label>

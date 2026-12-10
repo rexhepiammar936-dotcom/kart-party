@@ -146,7 +146,7 @@ const syncMode = () => {
   const custom = opts.mode === 'custom';
   $('optTrack').disabled = !!CUPS[opts.mode];
   $('optTrack').closest('label').hidden = custom; // the race list replaces the track picker
-  $('racesBtn').hidden = !custom;
+  $('racesBox').hidden = !custom;
   if (!custom) openRaces(false);
 };
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
@@ -157,6 +157,11 @@ const racesEd = createRaceEditor($('racesEditor'), TRACK_OPTS, (r) => { opts.rac
 function renderRaces() {
   racesEd.set(opts.races);
   $('racesCount').textContent = $('racesSum').textContent = racesLabel(opts.races.length);
+  // The race order, shown in the race card (long lists are cut short).
+  const name = (t) => TRACK_OPTS.find(([v]) => v === t)?.[1].replace(/ \(.*\)/, '') || t;
+  const show = opts.races.length > 6 ? opts.races.slice(0, 5) : opts.races;
+  $('racesPreview').innerHTML = show.map((t) => `<li>${name(t)}</li>`).join('')
+    + (show.length < opts.races.length ? `<li class="more">and ${opts.races.length - show.length} more</li>` : '');
 }
 function racesChanged() { store.set('kp_tv_opts', opts); renderRaces(); settingsSummary(); updateStart(); setTimeout(reportOpts); }
 function openRaces(open) { $('racesPanel').hidden = !open; $('racesBtn').setAttribute('aria-expanded', String(open)); }

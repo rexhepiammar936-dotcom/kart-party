@@ -247,3 +247,4 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Joined players fill their grid box with their colour; live steering and button checks still shown | tested (screenshot with 3 simulated phones) |
 | Everything still works: custom cup list, admin settings, CPUs off, start race | tested (browser lobby tests, unit tests) |
 | Look on your real TV | needs manual test by you |
+| Custom cup: the race card lists the races in order (long lists end with "and N more") and has an "Edit races" button that opens the list | tested (browser: button opens the race list; screenshots) |
