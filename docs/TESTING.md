@@ -39,6 +39,7 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Portrait → "Turn your phone sideways" prompt | tested (headless Chrome, portrait viewport) |
 | Touch steering; automatic switch when sensors are missing | tested (headless Chrome: switched to touch with an explanation) |
 | Tilt maths (both landscape directions, tilted back, flat) | tested (unit tests) |
+| iPhone: tilt auto-centres when the game starts and whenever the phone is turned to landscape (setting, on by default on iOS) | tested (headless Chrome posing as an iPhone, with simulated sensor readings); on a real iPhone: **needs manual test by me** |
 | Tilt steering on Android Chrome | **needs manual test by me** |
 | Tilt + permission flow on iOS Safari (allow and deny) | **needs manual test by me** |
 | Screen stays awake (Wake Lock) | **needs manual test by me** |

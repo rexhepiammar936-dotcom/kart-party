@@ -11,7 +11,9 @@ const show = (id) => { for (const s of ['scrMsg', 'scrJoin', 'scrPad']) $(s).hid
 let myUuid = store.get('kp_uuid', null);
 if (!myUuid) { myUuid = uuid(); store.set('kp_uuid', myUuid); }
 const profile = store.get('kp_profile', { name: '', color: PLAYER_COLORS[Math.floor(Math.random() * 4)] });
-const settings = Object.assign({ mode: 'tilt', sens: 1, dead: 3, auto: false, vib: true, center: 0 }, store.get('kp_settings', {}));
+const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// autoCenter: re-centre the tilt automatically whenever the phone is turned to landscape (on by default on iPhone/iPad).
+const settings = Object.assign({ mode: 'tilt', sens: 1, dead: 3, auto: false, vib: true, center: 0, autoCenter: IS_IOS }, store.get('kp_settings', {}));
 const saveSettings = () => store.set('kp_settings', settings);
 const saveProfile = () => store.set('kp_profile', profile);
 
@@ -264,6 +266,7 @@ async function enableTilt() {
   if (perm === 'denied') return setMode('touch', 'Motion access was denied, so touch steering is on. To use tilt on iPhone, close this tab, open the link again and tap "Allow" when asked.');
   if (perm === 'unsupported') return setMode('touch', 'This browser has no motion sensors, so touch steering is on.');
   setMode('tilt');
+  scheduleAutoCenter(900); // centre on however the phone is held when the game starts
   // If no sensor data arrives (desktop, or sensors blocked by an insecure http:// page), fall back to touch.
   setTimeout(() => {
     if (settings.mode === 'tilt' && !tilt.alive()) {
@@ -275,6 +278,26 @@ async function enableTilt() {
 function calibrate() {
   if (tilt.angle != null) { settings.center = tilt.angle; saveSettings(); vibrate(25); }
 }
+
+// Auto-centre: when the phone ends up in landscape (after joining, or after turning it), take the way
+// it is being held as "straight ahead". Waits briefly so the sensor reading for the new orientation settles.
+let autoCenterT = 0;
+function isLandscape() { return !matchMedia('(orientation: portrait)').matches; }
+function scheduleAutoCenter(delay = 700) {
+  clearTimeout(autoCenterT);
+  if (!settings.autoCenter || settings.mode !== 'tilt' || !isLandscape()) return;
+  tilt.angle = null; // restart the smoothing so the old orientation's reading doesn't leak in
+  autoCenterT = setTimeout(function attempt(tries = 0) {
+    if (!isLandscape() || settings.mode !== 'tilt') return;
+    if (tilt.angle == null) { if (tries < 10) autoCenterT = setTimeout(() => attempt(tries + 1), 200); return; }
+    settings.center = tilt.angle;
+    saveSettings();
+    flash('Tilt centred', 700);
+  }, delay);
+}
+addEventListener('orientationchange', () => scheduleAutoCenter());
+screen.orientation?.addEventListener?.('change', () => scheduleAutoCenter());
+matchMedia('(orientation: portrait)').addEventListener?.('change', () => scheduleAutoCenter());
 $('calibrateBtn').addEventListener('click', calibrate);
 $('calib2').addEventListener('click', calibrate);
 
@@ -336,7 +359,7 @@ addEventListener('resize', updateRotate);
 // ---------- settings sheet ----------
 $('gearBtn').addEventListener('click', () => {
   $('sens').value = settings.sens; $('dead').value = settings.dead;
-  $('auto').checked = settings.auto; $('vib').checked = settings.vib;
+  $('auto').checked = settings.auto; $('vib').checked = settings.vib; $('autoCenter').checked = settings.autoCenter;
   $('nameEdit').value = profile.name;
   buildColors($('colorsEdit'), sendProfile);
   $('scrSettings').hidden = false;
@@ -350,6 +373,7 @@ $('sens').addEventListener('input', (e) => { settings.sens = +e.target.value; sa
 $('dead').addEventListener('input', (e) => { settings.dead = +e.target.value; saveSettings(); });
 $('auto').addEventListener('change', (e) => { settings.auto = e.target.checked; saveSettings(); updateButtons(); });
 $('vib').addEventListener('change', (e) => { settings.vib = e.target.checked; saveSettings(); });
+$('autoCenter').addEventListener('change', (e) => { settings.autoCenter = e.target.checked; saveSettings(); if (e.target.checked) scheduleAutoCenter(200); });
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.mode === 'tilt') enableTilt(); else setMode('touch');
 }));
