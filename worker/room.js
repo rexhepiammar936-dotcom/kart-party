@@ -91,13 +91,13 @@ export class Room extends DurableObject {
       return Response.json({ ok: tv && this.room.state === 'lobby', tv, state: this.room.state });
     }
 
-    // Admin: remove a player. Their phone is told and disconnected, and can't rejoin this room.
+    // Admin: remove a player. Their phone is told and disconnected (it doesn't reconnect by itself);
+    // they can join again with the Join button, like a new player.
     if (url.pathname === '/internal/kick' && this.room) {
       this.counts.internal++;
       const { slot } = await request.json().catch(() => ({}));
       const p = Number.isInteger(slot) ? this.room.players[slot] : null;
       if (!p) return Response.json({ ok: false, error: 'no_player' }, { status: 404 });
-      this.room.kicked = [...(this.room.kicked || []), p.uuid].slice(-32);
       this.room.players[slot] = null;
       await this.save();
       for (const ws of this.ctx.getWebSockets('phone')) {
@@ -175,7 +175,6 @@ export class Room extends DurableObject {
     if (!this.room) return this.rejectSocket('room_not_found');
     const uuid = String(params.get('uuid') || '').slice(0, 64);
     if (uuid.length < 8) return this.rejectSocket('bad_uuid');
-    if (this.room.kicked?.includes(uuid)) return this.rejectSocket('kicked');
     const players = this.room.players;
 
     let slot = players.findIndex((p) => p && p.uuid === uuid);

@@ -176,7 +176,7 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Admin changes mode, CPU level and weather → the TV's lobby switches at once, shows a notice, and the Settings button summary updates | tested (headless Chrome) |
 | Unknown settings or values are dropped (shared `cleanGameOpts`) | tested by reading the code |
 | Admin "Start race" (lobby, TV connected, players present) starts the race on that TV | tested (headless Chrome TV + admin page) |
-| Admin "Kick": the phone is told and disconnected, the slot is freed, and the same phone can't rejoin that room | tested (headless Chrome phone page: message shown, rejoin refused) |
+| Admin "Kick": the phone is told and disconnected (no automatic reconnect), the slot is freed; the player can join again with Join | tested (headless Chrome phone page) |
 | During a race the change applies from the next race | by design (the race already started with its settings); **check on the real site** |
 
 ## Later phases

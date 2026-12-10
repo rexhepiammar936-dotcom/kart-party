@@ -184,7 +184,7 @@ $('live').addEventListener('click', async (e) => {
     setTimeout(refresh, 2500);
   }
   if (kick) {
-    if (!confirm(`Remove ${kick.dataset.name} from room ${kick.dataset.kick}? They can't rejoin this room.`)) return;
+    if (!confirm(`Remove ${kick.dataset.name} from room ${kick.dataset.kick}? They can join again if they want.`)) return;
     kick.disabled = true;
     try {
       const r = await api('kick', { code: kick.dataset.kick, slot: +kick.dataset.slot });
