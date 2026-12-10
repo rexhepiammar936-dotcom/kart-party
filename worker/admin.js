@@ -89,6 +89,11 @@ export async function handleAdmin(req, env, url, statsStub) {
     if (req.method === 'POST' && !(req.headers.get('Content-Type') || '').includes('application/json')) return json({ error: 'bad content type' }, 415);
 
     if (p === '/admin/api/dashboard' && req.method === 'GET') return json(await statsStub.dashboard());
+    if (p === '/admin/api/races' && req.method === 'GET') return json({ races: await statsStub.adminRaces() });
+    if (p === '/admin/api/race-delete' && req.method === 'POST') {
+      const { id } = await req.json();
+      return json({ ok: await statsStub.deleteRace(Number(id) | 0) });
+    }
     if (p === '/admin/api/settings' && req.method === 'POST') return json({ settings: await statsStub.setSettings(await req.json()) });
     if (p === '/admin/api/close' && req.method === 'POST') {
       const { code } = await req.json();

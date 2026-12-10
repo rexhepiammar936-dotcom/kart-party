@@ -71,6 +71,7 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 | `["b", {st, p: [[slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins], …]}]` | **The broadcast**: one message for all phones, 3/s while racing, 1/s in the lobby (only while phones are connected). The room forwards the exact string to every phone without parsing it. `item` is an item id, `"?"` while rolling, or `""`; `drift` = direction × (mini-turbo level + 1). |
 | `["e", slot or -1, data]` | One-off event for one phone or all: countdown, finish, haptic, and items (`it`, `used`, `hit`, `blk`; see [ITEMS.md](ITEMS.md)). |
 | `["s", "lobby" or "racing" or "results"]` | State change (used for stats and the admin page). |
+| `["res", {track, laps, difficulty, items, results: [{slot, position, finished, time, bestLap}]}]` | Results of the race that just ended. The room accepts one per race, checks it (`src/shared/results.js`: names and colours come from the room's own player list, times must be possible for the track and for how long the room saw the race running), stores it in the Stats object, and answers the TV with `["saved", {id, records}]` or `["saved", {error}]`. |
 | `["close"]` | Close the room. |
 
 ### Room → Phone (outgoing, free)
@@ -90,3 +91,11 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 ## Daily limit
 
 If a WebSocket can't be opened, the client calls `/api/health`, which pings the Stats DO. If that fails with a Cloudflare limit error, the client shows "Daily free limit reached, try again after 01:00 local time" (the local time of 00:00 UTC) instead of retrying silently.
+
+## Saved results
+
+* **Storage:** finished races are stored in the Stats Durable Object's SQLite database, in the `races` and `race_entries` tables. It keeps the newest 5,000 races, and the leaderboards are built from those.
+* **Leaderboards:** human drivers only, one row per name (names are case-insensitive), so a name keeps its best time.
+* **Public page:** `/results` is a static page. It reads `/api/results?track=&laps=`, which the Worker caches at the edge for 30 s. A busy page therefore costs at most about 2 Durable Object requests a minute per track/lap combination.
+* **Admin page:** lists the newest 100 saved races. Any of them can be deleted, which removes its times from the leaderboards.
+* **Trust:** the TV computer runs the race, so the room can't prove a time is real. It does stop made-up names, impossible times, repeated saves and saves without a race.

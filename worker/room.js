@@ -2,6 +2,7 @@
 // Uses the WebSocket Hibernation API (ctx.acceptWebSocket) so an idle room costs nothing.
 import { DurableObject } from 'cloudflare:workers';
 import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN } from '../src/shared/config.js';
+import { checkResults } from '../src/shared/results.js';
 
 const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE;
 
@@ -212,6 +213,8 @@ export class Room extends DurableObject {
           else for (const w of this.ctx.getWebSockets('s' + m[1])) try { w.send(out); } catch {}
         } else if (m[0] === 's') {
           await this.setState(String(m[1]));
+        } else if (m[0] === 'res') {
+          await this.saveResults(m[1]);
         } else if (m[0] === 'close') {
           await this.closeRoom('closed_by_tv');
           return;
@@ -225,6 +228,28 @@ export class Room extends DurableObject {
       this.sendTv(['cnt', this.totalMsgs, now]);
     }
     if (now - this.lastFlush > STATS_FLUSH_MS) this.ctx.waitUntil(this.flushStats(false));
+  }
+
+  /** The TV's results for the race that just ended: checked, then stored once (see src/shared/results.js). */
+  async saveResults(msg) {
+    if (!this.room || this.room.state !== 'results' || !this.room.resultsOpen) {
+      this.sendTv(['saved', { error: 'not_open' }]);
+      return;
+    }
+    this.room.resultsOpen = false; // one save per race, whatever happens next
+    await this.save();
+    const chk = checkResults(msg, { players: this.room.players, raceStart: this.room.raceStart, now: this.room.raceEnd || Date.now() });
+    if (!chk.ok) {
+      this.sendTv(['saved', { error: chk.error }]);
+      this.ctx.waitUntil(this.stats().event('results_rejected', this.room.code, chk.error).catch(() => {}));
+      return;
+    }
+    try {
+      const out = await this.stats().saveRace({ ...chk.race, code: this.room.code });
+      this.sendTv(['saved', out]);
+    } catch (e) {
+      this.sendTv(['saved', { error: 'storage' }]);
+    }
   }
 
   checkStale(now) {
@@ -248,8 +273,8 @@ export class Room extends DurableObject {
     if (prev === state) return;
     const now = Date.now();
     if (prev === 'racing' && this.racingSince) { this.counts.raceMs += now - this.racingSince; this.racingSince = 0; }
-    if (state === 'racing') this.racingSince = now;
-    if (prev === 'racing' && state === 'results') this.counts.races++;
+    if (state === 'racing') { this.racingSince = now; this.room.raceStart = now; this.room.resultsOpen = false; }
+    if (prev === 'racing' && state === 'results') { this.counts.races++; this.room.resultsOpen = true; this.room.raceEnd = now; }
     this.room.state = state;
     if (state === 'lobby') {
       // Back in the lobby: free the slots of players who left during the race.

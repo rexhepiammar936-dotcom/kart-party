@@ -133,3 +133,8 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .vp-coins i { width: 0.85em; height: 0.85em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffc634 45%, #b67a00); box-shadow: 0 0 0.25em #ffc634aa; }
 .vp-drift { position: absolute; left: 50%; bottom: 0.9em; transform: translateX(-50%); font-size: 1.3em; font-weight: 900; letter-spacing: 0.05em; white-space: nowrap; }
 .standings .st-item { font-style: normal; margin-left: 0.3em; }
+
+.res-saved { margin: 0.7rem 0 0; font-size: 1rem; color: #9fe8a8; }
+.res-saved.err { color: #ffb3a8; }
+.results .badge { display: inline-block; font-size: 0.65em; font-weight: 800; background: #ffd84a; color: #2a1a00; border-radius: 0.4em; padding: 0.1em 0.45em; margin-left: 0.3em; vertical-align: middle; }
+.res-link { color: #ffd84a; margin-left: 0.6em; text-decoration: none; font-weight: 700; }

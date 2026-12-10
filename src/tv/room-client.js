@@ -153,6 +153,9 @@ export class RoomClient extends EventTarget {
         if (changed) this.emit('buttons', { slot, buttons, changed });
         break;
       }
+      case 'saved':
+        this.emit('saved', m[1] || {});
+        break;
       case 'cnt': {
         if (this.roomCount != null && m[1] < this.roomCount) this.rateSamples = []; // room instance restarted
         this.roomCount = m[1];
@@ -175,6 +178,9 @@ export class RoomClient extends EventTarget {
 
   /** Game sets what each phone should display: {pos, lap, item}. Sent with the next broadcast. */
   setPlayerInfo(slot, info) { this.playerInfo[slot] = info; }
+
+  /** Results of the race that just ended, for the room to check and store (one message per race). */
+  sendResults(data) { this.send(['res', data]); }
 
   setState(state) {
     if (state === this.state) return;

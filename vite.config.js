@@ -10,6 +10,7 @@ export default defineConfig({
         tv: resolve(import.meta.dirname, 'index.html'),
         controller: resolve(import.meta.dirname, 'controller.html'),
         admin: resolve(import.meta.dirname, 'admin/index.html'),
+        results: resolve(import.meta.dirname, 'results.html'),
       },
     },
   },

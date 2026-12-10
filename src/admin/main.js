@@ -1,4 +1,5 @@
 import { SAFE_RANGES, projectedHours, worstCaseRate } from '../shared/config.js';
+import { TRACK_INFO, fmtTime } from '../shared/results.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -103,7 +104,22 @@ document.addEventListener('click', async (e) => {
 async function refresh() {
   try { render(await api('dashboard')); }
   catch (err) { $('updated').textContent = 'Could not load: ' + err.message; }
+  try { renderRaces((await api('races')).races); } catch { /* shown by the dashboard error */ }
 }
+
+function renderRaces(races) {
+  $('races').innerHTML = races.length
+    ? '<tr><th>When</th><th>Room</th><th>Track</th><th>Laps</th><th>Drivers (time · best lap)</th><th></th></tr>' + races.map((r) => `<tr>
+      <td>${esc(time(r.ts))}</td><td>${esc(r.code)}</td><td>${esc(TRACK_INFO[r.track]?.name || r.track)}</td><td>${r.laps}</td>
+      <td>${r.entries.map((e) => `${e.finished ? e.position + '. ' : 'DNF '}${esc(e.name)}${e.human ? '' : ' (CPU)'} ${e.finished ? fmtTime(e.time_ms / 1000) : ''} · ${e.best_lap_ms != null ? fmtTime(e.best_lap_ms / 1000) : '—'}`).join('<br>')}</td>
+      <td><button class="ghost danger" data-del="${r.id}">Delete</button></td></tr>`).join('')
+    : '<tr><td class="muted">No races saved yet.</td></tr>';
+}
+$('races').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-del]')?.dataset.del;
+  if (!id || !confirm('Delete this race permanently? Its times will be removed from the leaderboards.')) return;
+  try { await api('race-delete', { id: +id }); refresh(); } catch (err) { alert('Could not delete: ' + err.message); }
+});
 
 // Refresh every 30 s, only while the tab is visible.
 refresh();

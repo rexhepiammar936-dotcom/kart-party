@@ -1,0 +1,81 @@
+// Saved race results: the checks the room runs before anything is stored. Pure JS, shared by the
+// Worker (room.js) and the unit tests.
+//
+// The TV runs the race, so the results come from the TV. Anyone can open a TV page, so the room does
+// not take the TV's word for everything:
+//   * names, colours and who is human come from the room's own player list, not from the TV;
+//   * each finished race can be saved once, only after the room actually saw a race start and end;
+//   * every time must be possible: no lap faster than the track length at MAX_AVG_SPEED, no race
+//     longer than the time the room saw the race running, positions and times in order.
+// It can't prove a time is real (the TV is the only simulation), but it stops made-up names, impossible
+// times and spam. Wrong entries can be deleted on the admin page.
+
+/** Track ids, names and lap lengths in metres (test/results.test.js checks these match the real tracks). */
+export const TRACK_INFO = {
+  meadow: { name: 'Meadow GP', length: 809.0 },
+  dunes: { name: 'Sunset Dunes', length: 914.7 },
+  alpine: { name: 'Alpine Twist', length: 669.8 },
+};
+export const MAX_AVG_SPEED = 48;  // m/s over a whole lap; a car's boosted top speed is ~40 m/s
+export const MAX_LAPS = 9;
+export const DIFFICULTIES = ['easy', 'normal', 'hard'];
+export const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * @param msg   what the TV sent: {track, laps, difficulty, items, results: [{slot, position, finished, time, bestLap}]}
+ *              (times in seconds)
+ * @param room  {players: [{name, color} | null] (the room's own list), raceStart: ms, now: ms}
+ * @returns {ok: true, race} with names filled in from the room, or {ok: false, error}
+ */
+export function checkResults(msg, room) {
+  if (!msg || typeof msg !== 'object') return { ok: false, error: 'bad_message' };
+  const info = TRACK_INFO[msg.track];
+  if (!info) return { ok: false, error: 'unknown_track' };
+  const laps = msg.laps;
+  if (!Number.isInteger(laps) || laps < 1 || laps > MAX_LAPS) return { ok: false, error: 'bad_laps' };
+  const difficulty = DIFFICULTIES.includes(msg.difficulty) ? msg.difficulty : 'normal';
+  if (!Array.isArray(msg.results) || msg.results.length < 1 || msg.results.length > 4) return { ok: false, error: 'bad_results' };
+  if (!room.raceStart) return { ok: false, error: 'no_race' };
+
+  const minLap = info.length / MAX_AVG_SPEED;
+  const wall = (room.now - room.raceStart) / 1000 + 5; // the room saw the race running this long (+ slack)
+  const seenSlots = new Set();
+  const entries = [];
+  for (const r of msg.results) {
+    const slot = r?.slot;
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3 || seenSlots.has(slot)) return { ok: false, error: 'bad_slot' };
+    seenSlots.add(slot);
+    const finished = r.finished === true;
+    const time = finished ? r.time : null;
+    const bestLap = isNum(r.bestLap) ? r.bestLap : null;
+    if (finished && (!isNum(time) || time < laps * minLap || time > wall)) return { ok: false, error: 'impossible_time' };
+    if (bestLap != null && (bestLap < minLap || bestLap > wall)) return { ok: false, error: 'impossible_lap' };
+    if (finished && bestLap != null && bestLap * laps > time + 0.5) return { ok: false, error: 'impossible_lap' };
+    const p = room.players[slot];
+    entries.push({
+      slot, human: !!p,
+      name: p ? String(p.name).slice(0, 16) : CPU_NAMES[slot],
+      color: p ? String(p.color).slice(0, 9) : '',
+      position: 0, finished, time, bestLap,
+    });
+  }
+  if (!entries.some((e) => e.human)) return { ok: false, error: 'no_humans' };
+  // Order: finishers by time, then the rest in the order the TV gave (track position).
+  const fin = entries.filter((e) => e.finished).sort((a, b) => a.time - b.time);
+  const dnf = entries.filter((e) => !e.finished);
+  [...fin, ...dnf].forEach((e, i) => { e.position = i + 1; });
+  return {
+    ok: true,
+    race: { track: msg.track, laps, difficulty, items: msg.items !== false, entries: [...fin, ...dnf] },
+  };
+}
+
+/** m:ss.mmm */
+export function fmtTime(s) {
+  if (s == null || !isNum(s)) return '—';
+  const m = Math.floor(s / 60);
+  const r = s - m * 60;
+  return `${m}:${r.toFixed(3).padStart(6, '0')}`;
+}

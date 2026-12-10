@@ -24,6 +24,13 @@ export class Stats extends DurableObject {
       CREATE TABLE IF NOT EXISTS problems (ts INTEGER, day TEXT, code TEXT, kind TEXT, detail TEXT);
       CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
       CREATE TABLE IF NOT EXISTS login_fail (ip TEXT, ts INTEGER);
+      CREATE TABLE IF NOT EXISTS races (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, code TEXT, track TEXT,
+        laps INTEGER, difficulty TEXT, items INTEGER);
+      CREATE TABLE IF NOT EXISTS race_entries (race_id INTEGER, track TEXT, laps INTEGER, ts INTEGER, position INTEGER,
+        name TEXT, name_key TEXT, color TEXT, human INTEGER, finished INTEGER, time_ms INTEGER, best_lap_ms INTEGER);
+      CREATE INDEX IF NOT EXISTS entries_lap ON race_entries (track, human, best_lap_ms);
+      CREATE INDEX IF NOT EXISTS entries_race ON race_entries (track, laps, human, finished, time_ms);
+      CREATE INDEX IF NOT EXISTS entries_id ON race_entries (race_id);
     `);
   }
 
@@ -160,6 +167,102 @@ export class Stats extends DurableObject {
       settings: net, projectedHours: projectedHours(worstCaseRate(net)), worstCaseRate: worstCaseRate(net),
     };
   }
+
+  // ---- saved races (checked by the room with src/shared/results.js before they get here) ----
+
+  /** Best lap per player on a track (one row per name), fastest first. */
+  topLaps(track, limit = 10) {
+    return this.sql.exec(`SELECT name, color, MIN(best_lap_ms) AS ms, ts, race_id FROM race_entries
+      WHERE track = ? AND human = 1 AND best_lap_ms IS NOT NULL GROUP BY name_key ORDER BY ms LIMIT ?`, track, limit).toArray();
+  }
+
+  /** Fastest finished race per player on a track for a lap count. */
+  topRaces(track, laps, limit = 10) {
+    return this.sql.exec(`SELECT name, color, MIN(time_ms) AS ms, ts, race_id FROM race_entries
+      WHERE track = ? AND laps = ? AND human = 1 AND finished = 1 GROUP BY name_key ORDER BY ms LIMIT ?`, track, laps, limit).toArray();
+  }
+
+  /** Stores a race; returns its id and, per human, their rank on the lap/race tables and personal bests. */
+  saveRace(race) {
+    const day = this.bump();
+    const now = Date.now();
+    const ms = (s) => (s == null ? null : Math.round(s * 1000));
+    const key = (n) => String(n).trim().toLowerCase();
+    // Personal bests before this race is added
+    const prev = new Map();
+    for (const e of race.entries.filter((x) => x.human)) {
+      const k = key(e.name);
+      prev.set(k, this.sql.exec(`SELECT MIN(best_lap_ms) AS lap,
+        (SELECT MIN(time_ms) FROM race_entries WHERE track = ? AND laps = ? AND name_key = ? AND human = 1 AND finished = 1) AS race
+        FROM race_entries WHERE track = ? AND name_key = ? AND human = 1`, race.track, race.laps, k, race.track, k).one());
+    }
+    this.sql.exec('INSERT INTO races (ts, code, track, laps, difficulty, items) VALUES (?, ?, ?, ?, ?, ?)',
+      now, race.code || '', race.track, race.laps, race.difficulty, race.items ? 1 : 0);
+    const id = this.sql.exec('SELECT last_insert_rowid() AS id').one().id;
+    for (const e of race.entries) {
+      this.sql.exec(`INSERT INTO race_entries (race_id, track, laps, ts, position, name, name_key, color, human, finished, time_ms, best_lap_ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, race.track, race.laps, now, e.position, e.name, key(e.name), e.color,
+        e.human ? 1 : 0, e.finished ? 1 : 0, ms(e.time), ms(e.bestLap));
+    }
+    const records = [];
+    for (const e of race.entries.filter((x) => x.human)) {
+      const k = key(e.name), p = prev.get(k) || {};
+      const lap = ms(e.bestLap), time = e.finished ? ms(e.time) : null;
+      const rank = (sql, ...args) => 1 + this.sql.exec(sql, ...args).one().n;
+      records.push({
+        slot: e.slot, name: e.name,
+        lapRank: lap == null ? null : rank(`SELECT COUNT(*) AS n FROM (SELECT MIN(best_lap_ms) AS b FROM race_entries
+          WHERE track = ? AND human = 1 AND name_key != ? AND best_lap_ms IS NOT NULL GROUP BY name_key) WHERE b < ?`, race.track, k, lap),
+        raceRank: time == null ? null : rank(`SELECT COUNT(*) AS n FROM (SELECT MIN(time_ms) AS b FROM race_entries
+          WHERE track = ? AND laps = ? AND human = 1 AND finished = 1 AND name_key != ? GROUP BY name_key) WHERE b < ?`, race.track, race.laps, k, time),
+        lapPb: lap != null && p.lap != null && lap < p.lap,
+        racePb: time != null && p.race != null && time < p.race,
+      });
+    }
+    // Keep the newest MAX_RACES races (the leaderboards come from what is kept).
+    const MAX_RACES = 5000;
+    const cut = this.sql.exec('SELECT id FROM races ORDER BY id DESC LIMIT 1 OFFSET ?', MAX_RACES).toArray()[0];
+    if (cut) { this.sql.exec('DELETE FROM race_entries WHERE race_id <= ?', cut.id); this.sql.exec('DELETE FROM races WHERE id <= ?', cut.id); }
+    void day;
+    return { id, records };
+  }
+
+  /** Recent races with their drivers (for the public page and the admin page). */
+  recentRaces(limit = 30, track = null) {
+    const races = track
+      ? this.sql.exec('SELECT * FROM races WHERE track = ? ORDER BY id DESC LIMIT ?', track, limit).toArray()
+      : this.sql.exec('SELECT * FROM races ORDER BY id DESC LIMIT ?', limit).toArray();
+    if (!races.length) return [];
+    const byId = new Map(races.map((r) => [r.id, { ...r, entries: [] }]));
+    const ids = races.map((r) => r.id);
+    for (const e of this.sql.exec(`SELECT race_id, position, name, color, human, finished, time_ms, best_lap_ms FROM race_entries
+      WHERE race_id BETWEEN ? AND ? ORDER BY race_id, position`, Math.min(...ids), Math.max(...ids))) {
+      byId.get(e.race_id)?.entries.push(e);
+    }
+    return [...byId.values()];
+  }
+
+  /** Everything the public /results page shows for one track and lap count, in one call. */
+  publicResults(track, laps) {
+    this.bump();
+    const counts = this.sql.exec('SELECT track, COUNT(*) AS n FROM races GROUP BY track').toArray();
+    const lapCounts = this.sql.exec('SELECT DISTINCT laps FROM races WHERE track = ? ORDER BY laps', track).toArray().map((r) => r.laps);
+    return {
+      track, laps, counts, lapCounts,
+      bestLaps: this.topLaps(track, 10),
+      bestRaces: this.topRaces(track, laps, 10),
+      recent: this.recentRaces(20),
+    };
+  }
+
+  deleteRace(id) {
+    this.bump();
+    this.sql.exec('DELETE FROM race_entries WHERE race_id = ?', id);
+    this.sql.exec('DELETE FROM races WHERE id = ?', id);
+    return true;
+  }
+
+  adminRaces() { this.bump(); return this.recentRaces(100); }
 
   getSettingsNoBump() {
     const row = this.sql.exec("SELECT v FROM settings WHERE k = 'net'").toArray()[0];

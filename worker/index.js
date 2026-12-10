@@ -2,6 +2,7 @@
 // code (free and unlimited); this code only runs for /ws/*, /api/*, /admin* and paths with no matching file.
 import { ROOM_CODE_RE, RESERVED_CODES } from '../src/shared/config.js';
 import { handleAdmin } from './admin.js';
+import { TRACK_INFO } from '../src/shared/results.js';
 export { Room } from './room.js';
 export { Stats } from './stats.js';
 
@@ -49,6 +50,24 @@ export default {
         return Response.json({ ok: true });
       } catch (e) {
         return Response.json({ ok: false, limit: isLimitError(e) }, { status: 503 });
+      }
+    }
+
+    // Saved results for the public /results page. Cached for 30 s at the edge so a busy page costs at most
+    // two Durable Object requests a minute per track/lap combination.
+    if (p === '/api/results') {
+      const track = TRACK_INFO[url.searchParams.get('track')] ? url.searchParams.get('track') : 'meadow';
+      const laps = Math.max(1, Math.min(9, parseInt(url.searchParams.get('laps'), 10) || 3));
+      const key = new Request(`${url.origin}/api/results?track=${track}&laps=${laps}`);
+      const cache = caches.default;
+      const hit = await cache.match(key);
+      if (hit) return hit;
+      try {
+        const res = Response.json(await stats().publicResults(track, laps), { headers: { 'Cache-Control': 'public, max-age=30' } });
+        await cache.put(key, res.clone());
+        return res;
+      } catch (e) {
+        return Response.json({ error: isLimitError(e) ? 'daily_limit' : 'unavailable' }, { status: 503 });
       }
     }
 

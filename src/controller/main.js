@@ -146,6 +146,7 @@ function onMessage(m) {
       if (d.haptic) vibrate(d.haptic);
       if (d.cd != null) flash(d.cd > 0 ? String(d.cd) : 'GO!');
       if (d.fin) flash(`Finished ${ordinal(d.fin)}!`, 3500);
+      if (d.rec) setTimeout(() => flash(d.rec, 3500), 3600);
       if (d.it !== undefined) { setItem(d.it); itemEventAt = performance.now(); }
       if (d.used) { fireAnim(); if (d.dur) setEffect(d.used, d.dur, d.dur); }
       if (d.hit) { flash(d.hit === 'oil' ? 'Slipping!' : 'Spun out!', 900); setEffect(d.hit === 'oil' ? 'oil' : 'spin', 1.5, 1.5); }

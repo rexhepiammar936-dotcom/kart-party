@@ -110,9 +110,21 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Phones that send nothing for 7 s (tilt held still inside the dead zone) were being dropped as "stale" | **bug found and fixed**: the room read the heartbeat time with the wrong API. Tested: a browser phone stayed connected for 40 s without input (before the fix it was dropped every ~7.5 s) |
 | Boost overshoot: boosts pushed cars past the boost top speed (to ~180 km/h) | **bug found and fixed**: boosts now stop at the boost top speed (137 km/h) |
 
+## Saved results
+
+| Test | Status |
+|---|---|
+| Room's checks: unknown track, bad lap count, impossible race/lap times, race longer than the room saw, duplicate/invalid slots, no humans, no race → refused; names/colours taken from the room, CPU names fixed | tested (unit tests in `test/results.test.js`) |
+| Real simulated races on all three tracks pass the checks (no false rejections) | tested (unit test) |
+| Track lengths used by the checks match the real tracks | tested (unit test) |
+| Race ends → TV sends results → room checks → stored → TV shows "Saved ✓" with record / personal best badges → phone flashes the record | tested (headless Chrome TV + phone page over the local Worker; 2 races incl. a rematch) |
+| A second save for the same race is refused | tested (headless Chrome: forged extra message after the save was not stored; admin list showed 2 races) |
+| `/results` page: track tabs, best laps, fastest races by lap count, recent races with CPUs and DNFs | tested (headless Chrome, screenshot) |
+| Admin: saved races listed; delete removes a race | tested (curl with an admin login) |
+| On the deployed site | **needs manual test by me**: finish a race, then open `/results` |
+
 ## Later phases
 
 | Test | Status |
 |---|---|
-| Leaderboard | not built yet |
 | Menus, more tracks and karts | not built yet (Phase 4) |

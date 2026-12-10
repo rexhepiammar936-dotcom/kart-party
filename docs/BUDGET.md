@@ -121,6 +121,10 @@ Adding the worst of these (1.0 msg/s) to the runs above:
 
 Both are still under 50 msg/s and over 10 h. This is a calculation from the simulation, not a network measurement. Checking it on the deployed site with real phones is part of the manual budget test.
 
+### Saved results
+
+Each finished race costs the TV one extra message (`res`) and one Stats call: two requests per race, which is nothing next to the race's own traffic. The `/results` page is cached for 30 s at the edge, so even with many viewers it stays at about 2 Durable Object requests a minute per track/lap view.
+
 ## Other limits (not the bottleneck)
 
 * **Duration:** a racing room never hibernates (messages arrive constantly), so it's active the whole time: 0.125 GB × 3600 s = 450 GB-s per room-hour, so 13,000 ÷ 450 = **28.9 room-hours per day**. Fine for 10+ hours of one room. (Two rooms racing at the same time use both budgets twice as fast.) Idle rooms hibernate and cost nothing. The Stats object wakes briefly once a minute per active room.

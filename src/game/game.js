@@ -9,6 +9,7 @@ import { Particles, SkidMarks } from './particles.js';
 import { ItemVisuals } from './item-visuals.js';
 import { ItemSystem, ITEM_DEFS } from './items.js';
 import { Sfx } from './audio.js';
+import { TRACK_INFO } from '../shared/results.js';
 
 /** One sound player for the whole page (browsers limit audio contexts). */
 export const sfx = new Sfx();
@@ -574,7 +575,7 @@ export class Game {
 
   showResults() {
     this.room.setState('results');
-    const rows = this.race.results().map((x) => `<tr><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
+    const rows = this.race.results().map((x) => `<tr data-slot="${x.slot}"><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
       <td>${x.finished ? fmtTime(x.time) : '—'}</td><td>${fmtTime(x.bestLap)}</td></tr>`).join('');
     this.center.className = 'hud-center results';
     this.center.innerHTML = `<h2>Results <small>${this.track.def.name}</small></h2><table><tr><th></th><th>Driver</th><th>Time</th><th>Best lap</th></tr>${rows}</table>
@@ -584,6 +585,41 @@ export class Game {
     this.center.querySelector('[data-a=lobby]').onclick = () => this.exit();
     this.results = { at: performance.now() };
     this.hud.classList.add('dim');
+    this.saveResults();
+  }
+
+  /** Sends the results to the room, which checks and stores them (shown on /results). */
+  saveResults() {
+    const status = document.createElement('p');
+    status.className = 'res-saved';
+    this.center.querySelector('table').after(status);
+    if (!TRACK_INFO[this.opts.track]) { status.textContent = 'This track is not saved.'; return; }
+    status.textContent = 'Saving results…';
+    const onSaved = (ev) => {
+      this.room.removeEventListener('saved', onSaved);
+      clearTimeout(timer);
+      const d = ev.detail;
+      if (d.error) { status.textContent = `Results not saved (${d.error.replace(/_/g, ' ')}).`; status.classList.add('err'); return; }
+      status.innerHTML = `Saved ✓ &nbsp;All results and records: <b>${location.host}/results</b>`;
+      // Badges next to the drivers who set a record or a personal best
+      for (const r of d.records || []) {
+        const badges = [];
+        if (r.raceRank === 1) badges.push('🏆 Fastest race');
+        if (r.lapRank === 1) badges.push('🏆 Lap record');
+        else if (r.lapRank && r.lapRank <= 10) badges.push(`#${r.lapRank} lap`);
+        if (r.lapPb && r.lapRank !== 1) badges.push('Personal best lap');
+        if (r.racePb && r.raceRank !== 1) badges.push('Personal best race');
+        const row = this.center.querySelector(`tr[data-slot="${r.slot}"] td:nth-child(2)`);
+        if (row && badges.length) row.insertAdjacentHTML('beforeend', badges.map((b) => ` <span class="badge">${b}</span>`).join(''));
+        if (badges.length && this.race.karts[r.slot]?.human) this.room.event(r.slot, { rec: badges[0] });
+      }
+    };
+    const timer = setTimeout(() => { this.room.removeEventListener('saved', onSaved); status.textContent = 'Results not saved (no answer from the server).'; status.classList.add('err'); }, 8000);
+    this.room.addEventListener('saved', onSaved);
+    this.room.sendResults({
+      track: this.opts.track, laps: this.race.laps, difficulty: this.opts.difficulty, items: this.opts.items !== false,
+      results: this.race.results().map((x) => ({ slot: x.slot, position: x.position, finished: !!x.finished, time: x.finished ? x.time : null, bestLap: x.bestLap })),
+    });
   }
 
   rematch() {
