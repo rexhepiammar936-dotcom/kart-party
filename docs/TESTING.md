@@ -67,7 +67,7 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Each player gets a different kart colour | tested (headless Chrome: two phones asking for the same colour got different ones) |
 | Collisions: head-on bounce (no passing through), rear-end push, side hit on the rear spins the victim, glancing wall hit keeps speed and turns along the wall, head-on wall hit stops the kart, 4-kart start pile-up never stays overlapped | tested (unit tests in `test/physics.test.js`); how it feels: needs manual test by me |
 | Grip: sideways knocks die out fast on asphalt, slower on grass | tested (unit test) |
-| Turning never makes a car faster than driving straight; holding a turn costs speed | tested (unit test: straight 114 km/h; full lock settles at ~96 km/h, never above straight) |
+| Turning never makes a car faster than driving straight; holding a turn costs speed | tested (unit test; with the faster cars: straight 140 km/h, full lock ~118 km/h, never above straight) |
 | Drift: rear swings out of the turn, nose points into it, keeps most speed, sparks blue → orange → purple, boost on release, both directions | tested (unit test + rendered sequence) |
 | Wider roads (15 m instead of 12 m): corners and straights still meet flush | tested (top-down contact sheet of every join) |
 | Drift sparks and mini-turbo | tested visually (screenshot shows sparks); feel: needs manual test by me |
@@ -108,7 +108,7 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Drift switch from the phone: touch-steer left + DRIFT, then steer right: TV switches sides; phone shows ◀◀ DRIFT then DRIFT ▶▶ in the mini-turbo colour; sparks on the outside wheel, skid marks, smoke | tested (headless Chrome phone page; screenshots) |
 | How drifting and switching feel | **needs manual test by me** |
 | Phones that send nothing for 7 s (tilt held still inside the dead zone) were being dropped as "stale" | **bug found and fixed**: the room read the heartbeat time with the wrong API. Tested: a browser phone stayed connected for 40 s without input (before the fix it was dropped every ~7.5 s) |
-| Boost overshoot: boosts pushed cars past the boost top speed (to ~180 km/h) | **bug found and fixed**: boosts now stop at the boost top speed (137 km/h) |
+| Boost overshoot: boosts pushed cars past the boost top speed (to ~180 km/h) | **bug found and fixed**: boosts now stop at the boost top speed (166 km/h since the speed-up) |
 
 ## Tracks 4–6 (Autumn Woods, Volcano Ridge, Lagoon Coast)
 
@@ -119,6 +119,14 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Every corner and straight joins flush | tested (top-down contact sheets of every join) |
 | Look: autumn trees, dark rock island in a lava sea, sand island in the sea | tested (screenshots in headless Chrome) |
 | Results are saved for the new tracks (lengths in `TRACK_INFO`) | tested (unit test checks the lengths match) |
+
+## Faster cars (top speed 108 → 133 km/h)
+
+| Test | Status |
+|---|---|
+| Top speed 37 m/s, acceleration 20 m/s², boost 46 m/s; turning still never faster than straight | tested (unit tests + speed script) |
+| CPUs still finish every track on every difficulty without respawns; races 5–13 % shorter (more on long straights) | tested (headless races) |
+| Feel on a real TV with phones | **needs manual test by me** |
 
 ## Saved results
 

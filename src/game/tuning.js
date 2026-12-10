@@ -4,8 +4,8 @@ export const KART = {
   halfLength: 2.7,        // the 1990s high-nose racer is 5.4 m long and 2.06 m wide (real size)...
   bodyRadius: 1.0,        // ...modelled as two circles of this radius (front and back) for car-to-car hits
   wallRadius: 1.0,        // how close the nose/tail/centre may get to a barrier
-  maxSpeed: 30,           // m/s (108 km/h)
-  accel: 16,
+  maxSpeed: 37,           // m/s (133 km/h)
+  accel: 20,
   brake: 32,
   reverseMax: 9,
   reverseAccel: 10,
@@ -48,8 +48,8 @@ export const KART = {
     { at: 1.5, boost: 1.1, color: 0xff9a2e },
     { at: 2.4, boost: 1.6, color: 0xd25cff },
   ],
-  boostMaxSpeed: 38,
-  boostAccel: 40,
+  boostMaxSpeed: 46,      // 166 km/h
+  boostAccel: 45,
   // Item status effects (see src/game/items.js)
   spinBrake: 2.4,         // how fast a spun-out car loses speed (1/s)
   slipGrip: 0.18,         // grip multiplier on oil
