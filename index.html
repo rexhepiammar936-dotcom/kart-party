@@ -28,13 +28,17 @@
     </main>
 
     <footer class="bottom">
-      <button id="startBtn" class="btn start" disabled>Loading…</button>
-      <label class="opt">Track <select id="optTrack"><option value="meadow">Meadow GP</option><option value="dunes">Sunset Dunes</option><option value="alpine">Alpine Twist</option><option value="woods">Autumn Woods</option><option value="volcano">Volcano Ridge</option><option value="lagoon">Lagoon Coast</option><option value="city">City Circuit</option><option value="snow">Snow Peak (icy)</option></select></label>
-      <button id="racesBtn" class="btn ghost settings-btn" aria-expanded="false" aria-controls="racesPanel" hidden>🏁 Races <small id="racesSum"></small></button>
-      <label class="opt">Laps <select id="optLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
-      <label class="opt">CPU <select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="off">Off (players only)</option></select></label>
-      <label class="opt">Items <select id="optItems"><option value="on">On</option><option value="off">Off</option></select></label>
-      <button id="settingsBtn" class="btn ghost settings-btn" aria-expanded="false" aria-controls="settingsPanel">⚙ Settings <small id="settingsSum"></small></button>
+      <div class="setup">
+        <button id="startBtn" class="btn start" disabled>Loading…</button>
+        <div class="setup-opts">
+          <label class="opt field"><span>Track</span><select id="optTrack"><option value="meadow">Meadow GP</option><option value="dunes">Sunset Dunes</option><option value="alpine">Alpine Twist</option><option value="woods">Autumn Woods</option><option value="volcano">Volcano Ridge</option><option value="lagoon">Lagoon Coast</option><option value="city">City Circuit</option><option value="snow">Snow Peak (icy)</option></select></label>
+          <button id="racesBtn" class="field field-btn" aria-expanded="false" aria-controls="racesPanel" hidden><span>Races</span><b>🏁 <i id="racesSum"></i> ✎</b></button>
+          <label class="opt field"><span>Laps</span><select id="optLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+          <label class="opt field"><span>CPU</span><select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="off">Off (players only)</option></select></label>
+          <label class="opt field"><span>Items</span><select id="optItems"><option value="on">On</option><option value="off">Off</option></select></label>
+          <button id="settingsBtn" class="field field-btn" aria-expanded="false" aria-controls="settingsPanel"><span>More settings</span><b>⚙ <i id="settingsSum"></i></b></button>
+        </div>
+      </div>
       <div id="settingsPanel" class="settings-panel" hidden>
         <h3>Settings</h3>
         <label class="opt">Mode <select id="optMode"><option value="single">Single race</option><option value="trial">Time trial (no CPUs, no items)</option><option value="classic">Classic Cup (3 races)</option><option value="wild">Wild Cup (3 races)</option><option value="street">Street Cup (3 races)</option><option value="tour">Grand Tour (8 races)</option><option value="custom">Custom cup (pick the races)</option></select></label>
@@ -50,7 +54,7 @@
         <div id="racesEditor" class="races-editor"></div>
         <button id="racesClose" class="btn">Done</button>
       </div>
-      <span class="hint">1–4 players; CPU racers fill the empty spots (set CPU to Off to race only each other). <kbd>D</kbd> debug. <a href="/results" target="_blank" class="res-link">🏆 Results &amp; records</a></span>
+      <p class="hint">1–4 players · empty spots get CPU racers (or set CPU to Off) · <kbd>D</kbd> debug · <a href="/results" target="_blank" class="res-link">🏆 Results &amp; records</a></p>
     </footer>
 
     <div id="game" class="game" hidden></div>

@@ -49,7 +49,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .btns span.on { background: var(--accent); color: #222; }
 .meta { font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, Consolas, monospace; margin-top: auto; }
 
-.bottom { display: flex; align-items: center; gap: 1.5rem; color: var(--muted); font-size: 0.9rem; }
 .btn { font: inherit; font-weight: 700; background: var(--accent); color: #222; border: 0; padding: 0.6rem 1.2rem; border-radius: 0.6rem; cursor: pointer; }
 .btn.on { background: var(--bad); color: #fff; }
 kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
@@ -61,7 +60,6 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .debug .badv { color: var(--bad); }
 
 .btn:disabled { opacity: .45; cursor: default; }
-.btn.start { font-size: 1.15rem; padding: 0.7rem 1.6rem; }
 .btn.ghost { background: transparent; color: var(--text); border: 0.12rem solid #fff6; }
 .opt { display: flex; align-items: center; gap: 0.4rem; }
 .opt[hidden] { display: none; }
@@ -109,8 +107,6 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .hud-root.dim .vp { opacity: 0.25; }
 .btn kbd { background: #0002; color: inherit; font-size: 0.8em; }
 .results h2 small { font-size: 0.5em; color: var(--muted); font-style: normal; margin-left: 0.4em; }
-.btn.start, .opt { white-space: nowrap; }
-.bottom { flex-wrap: wrap; row-gap: 0.5rem; }
 
 /* ---- power-ups HUD (per viewport) ---- */
 .vp-item { position: absolute; left: 0.8em; top: 2.4em; width: 4.2em; text-align: center; }
@@ -199,18 +195,9 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 5.8em; text-shadow: 0 0.08em 0.2em #000c; }
 .shared-map .mm-order { display: none; } /* the race order is in each view's corner already */
 
-/* lobby settings popup */
-.settings-btn small { color: var(--muted); font-weight: 600; margin-left: 0.3em; }
-.settings-panel { position: fixed; right: 2rem; bottom: 5.5rem; z-index: 4; background: var(--panel); border: 1px solid #fff3; border-radius: 1rem; padding: 1rem 1.3rem 1.1rem;
-  box-shadow: 0 1rem 2.5rem #000a; display: grid; gap: 0.7rem; min-width: 19rem; }
-.settings-panel[hidden] { display: none; }
-.settings-panel h3 { margin: 0 0 0.2rem; font-size: 1.2rem; }
-.settings-panel .opt { justify-content: space-between; gap: 1.2rem; }
-.settings-panel .btn { justify-self: end; margin-top: 0.3rem; }
 /* drift label low in the view, under the car */
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 2.3em; font-size: 1.1em; }
 /* custom cup race list */
-.races-panel { min-width: 24rem; max-height: calc(100vh - 8rem); overflow: auto; }
 .races-panel h3 small, .races-hint { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
 .races-hint { margin: -0.3rem 0 0; font-weight: 500; }
 .races-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
@@ -223,3 +210,37 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .races-list button:hover:not(:disabled) { background: #ffffff26; }
 .races-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .races-tools .btn { margin: 0; justify-self: auto; padding: 0.35rem 0.8rem; font-size: 0.9rem; }
+
+/* ---- lobby bar: start button, race options, popups (one tidy row; popups open in the middle) ---- */
+.bottom { display: grid; gap: 0.55rem; color: var(--muted); font-size: 0.9rem; }
+.setup { display: flex; align-items: stretch; gap: 1rem; background: var(--panel); border-radius: 1rem; padding: 0.7rem; }
+.btn.start { flex: 0 0 auto; width: 17rem; display: grid; align-content: center; justify-items: start; gap: 0.15rem; text-align: left; font-size: 1.2rem; padding: 0.6rem 1.3rem; }
+.btn.start small { font-size: 0.72rem; font-weight: 600; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.setup-opts { flex: 1; min-width: 0; display: flex; gap: 0.6rem; }
+.field { flex: 1 1 0; min-width: 0; display: grid; align-content: center; gap: 0.2rem; background: #0002; border: 1px solid #ffffff1a; border-radius: 0.7rem; padding: 0.35rem 0.7rem 0.45rem; color: var(--text); font: inherit; text-align: left; }
+.field > span { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.field select { width: 100%; min-width: 0; font: inherit; font-weight: 700; background: transparent; color: var(--text); border: 0; padding: 0; cursor: pointer; }
+.field select option { background: var(--panel); }
+.field.opt { display: grid; } /* override the old inline label layout */
+.field[hidden] { display: none; }
+.opt-wide, .setup-opts .field:first-child { flex-grow: 1.6; }
+.field-btn { cursor: pointer; }
+.field-btn b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field-btn i { font-style: normal; }
+#settingsBtn { flex-grow: 1.8; }
+#settingsBtn i { color: var(--muted); font-weight: 600; }
+.field-btn:hover, .field:focus-within { border-color: #ffffff4d; background: #ffffff0d; }
+.field-btn[aria-expanded="true"] { border-color: var(--accent); }
+.hint { margin: 0; text-align: center; font-size: 0.8rem; }
+.hint kbd { font-size: 0.9em; }
+
+/* popups: centred over a dimmed lobby, so nothing sits on top of the controls */
+.settings-panel { position: fixed; inset: 0; margin: auto; height: fit-content; width: min(26rem, 92vw); z-index: 20; background: var(--panel);
+  border: 1px solid #fff3; border-radius: 1rem; padding: 1.1rem 1.4rem 1.2rem; display: grid; gap: 0.75rem;
+  box-shadow: 0 0 0 100vmax #0009, 0 1.5rem 3rem #000a; max-height: 90vh; overflow: auto; }
+.settings-panel[hidden] { display: none; }
+.settings-panel h3 { margin: 0 0 0.2rem; font-size: 1.3rem; }
+.settings-panel .opt { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; }
+.settings-panel .opt select { min-width: 11rem; }
+.settings-panel .btn { justify-self: end; margin-top: 0.3rem; }
+.races-panel { width: min(32rem, 94vw); }

@@ -178,7 +178,8 @@ function settingsSummary() {
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
   if (sfx.muted) parts.push('Muted');
-  $('settingsSum').textContent = parts.join(' · ');
+  $('settingsSum').textContent = parts.join(' · ') || 'Default';
+  $('settingsBtn').title = parts.join(' · ');
 }
 const openSettings = (open) => { $('settingsPanel').hidden = !open; $('settingsBtn').setAttribute('aria-expanded', String(open)); if (!open) settingsSummary(); };
 $('settingsBtn').addEventListener('click', () => openSettings($('settingsPanel').hidden));
@@ -219,8 +220,11 @@ function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;
   const b = $('startBtn');
   b.disabled = !models || n === 0 || !!game;
-  const what = opts.mode === 'custom' ? `Start Custom Cup · ${opts.races.length} race${opts.races.length > 1 ? 's' : ''}` : CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
-  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''}${opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` + ${4 - n} CPU`})`;
+  const cup = opts.mode === 'custom' ? { name: 'Custom Cup', n: opts.races.length } : CUPS[opts.mode] ? { name: CUPS[opts.mode].name, n: CUPS[opts.mode].tracks.length } : null;
+  const what = cup ? `Start ${cup.name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
+  const cpus = opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` + ${4 - n} CPU`;
+  const sub = !models ? '' : n === 0 ? 'Scan the code with a phone to join' : [cup && racesLabel(cup.n), `${n} player${n > 1 ? 's' : ''}${cpus}`].filter(Boolean).join(' · ');
+  b.innerHTML = `<span>${!models ? 'Loading…' : n === 0 ? 'Waiting for players…' : what}</span>${sub ? `<small>${sub}</small>` : ''}`;
 }
 room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);

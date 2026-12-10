@@ -230,3 +230,11 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | "TV connected/disconnected" and the players are asked from each room on every refresh, so they are never stale; rooms that are gone drop off | tested (browser: TV reload stays "connected", closing the TV tab shows "disconnected" within 2 s, joins show at once) |
 | Admin "🏁 Races" button opens the same race-list popup as the TV (add, remove, reorder, shuffle, all tracks); Done + Apply sends it to the TV and sets Mode to Custom cup | tested (browser: edited a list, applied, TV got the list) |
 | Admin page on the live site with several rooms open | needs manual test by you |
+
+## Lobby layout
+
+| Item | Status |
+|---|---|
+| Lobby bar: Start button (with players/races line), Track/Races, Laps, CPU, Items, More settings in one fixed row; long setting summaries are cut with "…" instead of wrapping | tested (screenshots at 1024×640, 1280×720, 1920×1080, single race and custom cup) |
+| Settings and race list open in the middle of the screen over a dimmed lobby, never on top of the controls | tested (screenshots at the same sizes) |
+| Lobby on your real TV | needs manual test by you |
