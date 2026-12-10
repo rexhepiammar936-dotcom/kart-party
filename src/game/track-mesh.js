@@ -112,6 +112,20 @@ export function bendCornerVertex(x, z, turn, k, R = 26) {
   return [R - r2 * Math.cos(a2), r2 * Math.sin(a2)];
 }
 
+/** Polar coordinates (radius, angle) of a corner vertex, with the tilted entry/exit edges snapped to 0/turn. */
+function cornerPolar(x, z, turn, R = 26) {
+  const dx = x - R;
+  const r = Math.hypot(dx, z);
+  let a = Math.atan2(z, -dx);
+  if (a < -Math.PI / 2 && turn >= Math.PI) a += 2 * Math.PI;
+  const ch = R * Math.sin(SEG / 2), nseg = Math.round(turn / SEG);
+  const t0 = dx * Math.sin(SEG / 2) + z * Math.cos(SEG / 2);             // along segment 0's chord
+  const phL = (nseg - 0.5) * SEG, tL = dx * Math.sin(phL) + z * Math.cos(phL); // along the last chord
+  if (t0 <= -ch + 0.02) a = 0;
+  if (tL >= ch - 0.02) a = turn;
+  return [r, Math.min(turn, Math.max(0, a))];
+}
+
 function bentCorner(model, file) {
   if (bentCache.has(file)) return bentCache.get(file);
   const turn = CORNER_TURN[file];
@@ -137,17 +151,39 @@ function bentCorner(model, file) {
     }
     g.applyMatrix4(toRoot); // now in the model's own space
     const pos = g.getAttribute('position');
+    const nor = g.getAttribute('normal');
+    const P = [], N = [];
+    const ch = 26 * Math.sin(SEG / 2);
     for (let i = 0; i + 2 < pos.count; i += 3) {
-      const tri = [0, 1, 2].map((j) => [pos.getX(i + j), pos.getZ(i + j)]);
+      const tri = [0, 1, 2].map((j) => [pos.getX(i + j), pos.getZ(i + j), pos.getY(i + j)]);
+      const nrm = [0, 1, 2].map((j) => (nor ? [nor.getX(i + j), nor.getY(i + j), nor.getZ(i + j)] : [0, 1, 0]));
       const k = cornerSegmentOf(tri, turn);
-      for (let j = 0; j < 3; j++) {
-        const [nx, nz] = bendCornerVertex(tri[j][0], tri[j][1], turn, k);
-        pos.setX(i + j, nx); pos.setZ(i + j, nz);
+      const ph = (k + 0.5) * SEG;
+      const excess = Math.max(...tri.map(([x, z]) => Math.abs((x - 26) * Math.sin(ph) + z * Math.cos(ph)) - ch));
+      if (excess <= 0.05) {
+        // Part of a 15° segment rectangle: wrap the segment onto the arc.
+        for (let j = 0; j < 3; j++) {
+          const [nx, nz] = bendCornerVertex(tri[j][0], tri[j][1], turn, k);
+          P.push(nx, tri[j][2], nz); N.push(...nrm[j]);
+        }
+      } else {
+        // Built on the 15° boundary lines instead (e.g. painted edge lines): subdivide and place the
+        // new points by interpolated radius and angle, so long straight strips follow the curve.
+        const pol = tri.map(([x, z]) => cornerPolar(x, z, turn));
+        const n = 6;
+        const pt = (u, v) => { const w = 1 - u - v; const r = w * pol[0][0] + u * pol[1][0] + v * pol[2][0]; const a = w * pol[0][1] + u * pol[1][1] + v * pol[2][1]; const y = w * tri[0][2] + u * tri[1][2] + v * tri[2][2]; return [26 - r * Math.cos(a), y, r * Math.sin(a)]; };
+        for (let a = 0; a < n; a++) for (let b = 0; b < n - a; b++) {
+          const A = pt(a / n, b / n), B = pt((a + 1) / n, b / n), C = pt(a / n, (b + 1) / n);
+          P.push(...A, ...B, ...C); N.push(...nrm[0], ...nrm[1], ...nrm[2]);
+          if (b < n - a - 1) { const D = pt((a + 1) / n, (b + 1) / n); P.push(...B, ...D, ...C); N.push(...nrm[1], ...nrm[2], ...nrm[2]); }
+        }
       }
     }
-    pos.needsUpdate = true;
-    g.computeBoundingSphere();
-    o.geometry = g;
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g2.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g2.computeBoundingSphere();
+    o.geometry = g2;
     if (o.parent !== out) { o.parent.remove(o); out.add(o); } // the baked transform must not apply twice
     o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
   }
