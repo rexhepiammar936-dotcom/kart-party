@@ -22,7 +22,8 @@ No Nintendo names, characters, tracks, sounds or logos are used.
 
 | Asset | Source | License | Where |
 |---|---|---|---|
-| Racing Kit 2.0 by Kenney (112 GLB models: road pieces, barriers, race cars, props) | https://kenney.nl/assets/racing-kit | CC0 1.0 (public domain), see `public/models/racing-kit/License.txt` | `public/models/racing-kit/` |
+| Racing Kit 2.0 by Kenney (112 GLB models: road pieces, barriers, race cars, props); used for the scenery | https://kenney.nl/assets/racing-kit | CC0 1.0 (public domain), see `public/models/racing-kit/License.txt` | `public/models/racing-kit/` |
+| "Current ground-effect racer (Formula Race Cars and Grand Prix Circuit)" by 3D Assets; the players' car. Extracted from the pack's "hairpin-and-pit-lane" scene into its own file; body recoloured per player in code. The asset page notes it was made with AI tools. | https://3dassets.dev/assets/grand-prix-circuit-and-open-wheel-ground-effect-racer-02c3b491 (pack: https://3dassets.dev/packs/grand-prix-circuit-and-open-wheel) | CC0 1.0 Universal (stated on the asset page, checked 2026-12-10) | `public/models/gp/ground-effect-racer.glb` |
 
 The phone controller and the TV lobby use only CSS and SVG written for this project.
 

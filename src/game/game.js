@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TrackPath, TRACKS } from './track.js';
 import { RaceLogic } from './race-logic.js';
 import { buildTrackScene } from './track-mesh.js';
-import { makeKartModel } from './models.js';
+import { makeKartModel, WHEEL_RADIUS } from './models.js';
 import { KART, RACE } from './tuning.js';
 import { BTN, PLAYER_COLORS } from '../shared/config.js';
 import { layoutViewports } from './game-layout.js';
@@ -108,7 +108,7 @@ export class Game {
     const root = new THREE.Group();
     const body = makeKartModel(this.models, color);
     root.add(body);
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 4.6), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.6), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.06;
     root.add(shadow);
@@ -116,16 +116,16 @@ export class Game {
     const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const sparks = [-1, 1].map((sx) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), sparkMat);
-      m.position.set(sx * 0.75, 0.25, -1.55);
+      m.position.set(sx * 0.6, 0.2, -1.25); // at the rear wheels
       root.add(m);
       return m;
     });
     const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.8, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
     flame.rotation.x = -Math.PI / 2;
-    flame.position.set(0, 0.55, -2.4);
+    flame.position.set(0, 0.45, -2.15); // behind the gearbox
     root.add(flame);
     this.scene.add(root);
-    return { root, body, sparks, sparkMat, flame };
+    return { root, body, sparks, sparkMat, flame, wheels: body.userData.wheels, spin: 0 };
   }
 
   buildHud() {
@@ -259,6 +259,12 @@ export class Game {
       const lvl = k.drifting ? k.driftLevel : 0;
       o.sparks.forEach((s) => { s.visible = k.drifting; s.scale.setScalar(lvl ? 0.8 + Math.random() * 0.6 : 0.4); });
       o.sparkMat.color.set(lvl ? KART.miniTurbo[lvl - 1].color : 0xfff3c0);
+      // Wheels roll with the car's speed; front wheels follow the steering.
+      o.spin += (k.speed * dt) / WHEEL_RADIUS;
+      for (const [name, w] of Object.entries(o.wheels || {})) {
+        w.rotation.x = o.spin;
+        w.rotation.y = name.startsWith('front') ? -(k.input.steer || 0) * 0.4 : 0;
+      }
       o.flame.visible = k.boostT > 0;
       o.flame.scale.set(1, 0.7 + Math.random() * 0.6, 1);
     });

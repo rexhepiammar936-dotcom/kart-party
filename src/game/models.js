@@ -3,20 +3,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export const MODEL_NAMES = [
-  'raceCarWhite', 'treeLarge', 'treeSmall', 'grandStand', 'grandStandCovered', 'flagCheckers', 'flagRed', 'flagGreen',
+  'treeLarge', 'treeSmall', 'grandStand', 'grandStandCovered', 'flagCheckers', 'flagRed', 'flagGreen',
   'bannerTowerRed', 'bannerTowerGreen', 'overheadLights', 'tent', 'tentClosed', 'lightPostLarge', 'pylon', 'pitsGarage', 'radarEquipment',
 ];
 
 const BASE = '/models/racing-kit/';
+// The player's car: "Current ground-effect racer" from 3dassets.dev (CC0), extracted to its own file.
+const CAR_URL = '/models/gp/ground-effect-racer.glb';
 let cache = null;
 
 export function loadModels(onProgress) {
   if (cache) return cache;
   const loader = new GLTFLoader();
+  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ['racer', CAR_URL]];
   let done = 0;
-  cache = Promise.all(MODEL_NAMES.map((n) => loader.loadAsync(BASE + n + '.glb').then((g) => {
+  cache = Promise.all(urls.map(([n, url]) => loader.loadAsync(url).then((g) => {
     done++;
-    onProgress?.(done / MODEL_NAMES.length);
+    onProgress?.(done / urls.length);
     return [n, g.scene];
   }))).then((list) => Object.fromEntries(list));
   return cache;
@@ -42,26 +45,49 @@ export function instanced(model, matrices, { scale = 1 } = {}) {
   return group;
 }
 
-/** A kart: Kenney race car tinted in the player's colour, centred, facing +Z, about 3.4 m long. */
+// The racer is 5.4 m long in real size; scaled so it is about 3.6 m, matching the game's kart physics.
+export const CAR_SCALE = 0.67;
+export const WHEEL_RADIUS = 0.36 * CAR_SCALE;
+// The racer's front wheels are at +Z, so it already faces our forward direction (+Z).
+export const KART_MODEL_YAW = 0;
+
+/**
+ * A player's car: the ground-effect racer with its 'paint' bodywork in the player's colour.
+ * Each wheel's parts are regrouped under a pivot at the wheel centre so the wheels can spin
+ * (rotation.x) and the front ones can steer (rotation.y). Returns a Group with userData.wheels.
+ */
 export function makeKartModel(models, color) {
-  const car = models.raceCarWhite.clone(true);
+  const car = models.racer.clone(true);
+  car.position.set(0, 0, 0);
   car.traverse((o) => {
-    if (o.isMesh) {
-      o.material = o.material.clone();
-      if (o.material.name === 'grey') o.material.color.set(color); // the white car's body
-    }
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    if (o.material.name === 'paint') o.material.color.set(color);
   });
-  const box = new THREE.Box3().setFromObject(car);
-  const c = box.getCenter(new THREE.Vector3());
-  car.position.set(-c.x, -box.min.y, -c.z);
+  const wheels = {};
+  for (const w of ['front-left', 'front-right', 'rear-left', 'rear-right']) {
+    const parts = [];
+    car.traverse((o) => { if (o.name.includes('/wheel-' + w + '/')) parts.push(o); });
+    if (!parts.length) continue;
+    const rubber = parts.find((o) => o.name.endsWith('/rubber')) || parts[0];
+    const pivot = new THREE.Group();
+    pivot.name = 'pivot-' + w;
+    pivot.rotation.order = 'YXZ'; // steer around Y first, then spin around the axle
+    pivot.position.set(rubber.position.x, rubber.position.y, rubber.position.z);
+    const parent = rubber.parent;
+    parent.add(pivot);
+    for (const p of parts) {
+      p.position.sub(pivot.position);
+      pivot.add(p); // re-parent (removes it from its old parent)
+    }
+    wheels[w] = pivot;
+  }
   const holder = new THREE.Group();
   holder.add(car);
-  holder.scale.setScalar(2.3);
+  holder.scale.setScalar(CAR_SCALE);
   holder.rotation.y = KART_MODEL_YAW;
   const root = new THREE.Group();
   root.add(holder);
+  root.userData.wheels = wheels;
   return root;
 }
-
-// The Kenney car already faces +Z (our forward), checked with a side-view render.
-export const KART_MODEL_YAW = 0;

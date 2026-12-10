@@ -1,9 +1,9 @@
 // All gameplay tuning in one place. Units: metres, seconds, radians.
 
 export const KART = {
-  halfLength: 1.7,        // kart is 3.4 m long...
-  bodyRadius: 0.85,       // ...modelled as two circles of this radius (front and back) for kart-kart hits
-  wallRadius: 0.8,        // how close the nose/tail/centre may get to a barrier
+  halfLength: 1.8,        // the car is about 3.6 m long (ground-effect racer at 0.67 scale)...
+  bodyRadius: 0.75,       // ...modelled as two circles of this radius (front and back) for kart-kart hits
+  wallRadius: 0.75,       // how close the nose/tail/centre may get to a barrier
   maxSpeed: 30,           // m/s (108 km/h)
   accel: 16,
   brake: 32,
