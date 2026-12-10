@@ -11,7 +11,7 @@ import { ItemSystem, ITEM_DEFS, ROLL_IDS } from './items.js';
 import { Sfx } from './audio.js';
 import { Atmosphere, WEATHER } from './atmosphere.js';
 import { Podium } from './podium.js';
-import { TRACK_INFO, CUPS, pointsFor } from '../shared/results.js';
+import { TRACK_INFO, pointsFor } from '../shared/results.js';
 
 /** One sound player for the whole page (browsers limit audio contexts). */
 export const sfx = new Sfx();
@@ -33,7 +33,7 @@ const fmtTime = (t) => (t == null ? '—' : `${Math.floor(t / 60)}:${(t % 60).to
 
 export class Game {
   constructor({ container, room, models, options, onExit, gp = null, onNext = null }) {
-    this.gp = gp;          // Grand Prix: {cup, index, points[4]} or null for a single race
+    this.gp = gp;          // Grand Prix: {cup, name, tracks, index, points[4]} or null for a single race
     this.onNext = onNext;  // GP: called with the next cup state to start the next race
     this.container = container;
     this.room = room;
@@ -290,7 +290,7 @@ export class Game {
   handleRaceEvents() {
     const r = this.race;
     if (this.introT > 0) {
-      const gpLine = this.gp ? `${CUPS[this.gp.cup].name} · Race ${this.gp.index + 1} of ${CUPS[this.gp.cup].tracks.length}` : `${r.laps} lap${r.laps > 1 ? 's' : ''}`;
+      const gpLine = this.gp ? `${this.gp.name} · Race ${this.gp.index + 1} of ${this.gp.tracks.length}` : `${r.laps} lap${r.laps > 1 ? 's' : ''}`;
       const html = `${this.track.def.name}<small>${gpLine}${this.opts.weather && this.opts.weather !== 'day' ? ' · ' + WEATHER[this.opts.weather].name : ''}</small>`;
       if (this.center._intro !== html) { this.center.innerHTML = html; this.center._intro = html; this.center.className = 'hud-center intro'; }
       return;
@@ -718,7 +718,7 @@ export class Game {
     const pressed = changed & buttons;
     if (pressed & BTN.PAUSE && this.race.state !== 'finished') this.togglePause(this.room.players[slot]?.name);
     if (this.results && performance.now() - this.results.at > 2500) {
-      if (pressed & BTN.DRIFT) this.gp ? this.nextCupRace(this.gp.index === CUPS[this.gp.cup].tracks.length - 1) : this.rematch();
+      if (pressed & BTN.DRIFT) this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
       else if (pressed & BTN.BRAKE) this.exit();
     }
   }
@@ -740,7 +740,7 @@ export class Game {
       this.toast(`Render scale ${Math.round(this.opts.renderScale * 100)} %`, 1500);
     }
     if (this.results) {
-      if (e.key === 'Enter') this.gp ? this.nextCupRace(this.gp.index === CUPS[this.gp.cup].tracks.length - 1) : this.rematch();
+      if (e.key === 'Enter') this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
       if (e.key === 'Escape') this.exit();
     } else if (e.key === 'Escape' && confirm('Leave the race and go back to the lobby?')) this.exit();
   }
@@ -853,7 +853,7 @@ export class Game {
   // ---- podium: the victory stage with the top three (src/game/podium.js) ----
   showPodium() {
     if (!this.podium) {
-      const title = this.gp ? `${CUPS[this.gp.cup].name} · ${this.track.def.name}` : this.track.def.name;
+      const title = this.gp ? `${this.gp.name} · ${this.track.def.name}` : this.track.def.name;
       this.podium = new Podium({ sky: this.track.def.theme.sky, title });
     }
     const top = this.race.results().slice(0, 3);
@@ -868,7 +868,7 @@ export class Game {
 
   /** Grand Prix: race result with points, then the cup standings; next race or the final ranking. */
   showCupResults() {
-    const gp = this.gp, cup = CUPS[gp.cup];
+    const gp = this.gp, cup = { name: gp.name, tracks: gp.tracks };
     const res = this.race.results();
     const before = [...gp.points];
     for (const x of res) gp.points[x.slot] += pointsFor(x.position);
@@ -897,13 +897,13 @@ export class Game {
     this.center.querySelector('[data-a=lobby]').onclick = () => this.exit();
     this.results = { at: performance.now() };
     this.hud.classList.add('dim');
-    this.saveResults(last ? { id: gp.cup, points: gp.points } : null);
+    this.saveResults(last ? { id: gp.cup, points: gp.points, tracks: gp.tracks } : null);
   }
 
   nextCupRace(again = false) {
     const gp = this.gp;
     // The grid follows the last finishing order, also when the cup starts again.
-    const next = again ? { cup: gp.cup, index: 0, points: [0, 0, 0, 0], grid: gp.grid } : { ...gp, index: gp.index + 1, points: [...gp.points] };
+    const next = again ? { ...gp, index: 0, points: [0, 0, 0, 0] } : { ...gp, index: gp.index + 1, points: [...gp.points] };
     if (!this.room.anyPhoneConnected()) return this.exit();
     this.destroy();
     this.onNext?.(next);

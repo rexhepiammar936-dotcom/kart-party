@@ -1,7 +1,9 @@
+import { cleanRaces } from './results.js';
+
 // Race settings of a room (the TV lobby's options). The TV reports them to its room; the admin page can
 // change them per room. Shared by the TV, the Worker and the admin page so all three agree on what is valid.
 export const GAME_OPTS = {
-  mode: { label: 'Mode', values: { single: 'Single race', trial: 'Time trial', classic: 'Classic Cup', wild: 'Wild Cup', street: 'Street Cup', tour: 'Grand Tour' } },
+  mode: { label: 'Mode', values: { single: 'Single race', trial: 'Time trial', classic: 'Classic Cup', wild: 'Wild Cup', street: 'Street Cup', tour: 'Grand Tour', custom: 'Custom cup' } },
   track: { label: 'Track', values: { meadow: 'Meadow GP', dunes: 'Sunset Dunes', alpine: 'Alpine Twist', woods: 'Autumn Woods', volcano: 'Volcano Ridge', lagoon: 'Lagoon Coast', city: 'City Circuit', snow: 'Snow Peak' } },
   laps: { label: 'Laps', values: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, number: true },
   difficulty: { label: 'CPU', values: { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert', off: 'Off (players only)' } },
@@ -21,5 +23,7 @@ export function cleanGameOpts(o) {
     if (o[k] === undefined || !Object.hasOwn(def.values, String(o[k]))) continue;
     out[k] = def.number ? Number(o[k]) : String(o[k]);
   }
+  const races = cleanRaces(o.races); // custom cup: track ids in the order they are played
+  if (races) out.races = races;
   return out;
 }

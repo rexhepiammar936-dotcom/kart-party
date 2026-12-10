@@ -94,6 +94,21 @@ export const CUPS = {
 };
 export const CUP_POINTS = [10, 7, 5, 3]; // 1st..4th
 
+// Custom cup: the lobby picks how many races, which tracks (repeats allowed) and their order.
+export const MAX_RACES = 16;
+export const DEFAULT_RACES = ['meadow', 'dunes', 'alpine'];
+/** A list of track ids (array or "a, b, c"), unknown ones dropped, at most MAX_RACES. null if empty. */
+export function cleanRaces(v) {
+  const a = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,]+/) : [];
+  const out = a.map((s) => String(s).trim().toLowerCase()).filter((t) => Object.hasOwn(TRACK_INFO, t)).slice(0, MAX_RACES);
+  return out.length ? out : null;
+}
+/** Name and track list of a cup: a fixed one by id, or {id: 'custom', tracks}. null if invalid. */
+export function cupDef(cup) {
+  if (cup?.id === 'custom') { const tracks = cleanRaces(cup.tracks); return tracks ? { name: 'Custom Cup', tracks } : null; }
+  return Object.hasOwn(CUPS, cup?.id) ? CUPS[cup.id] : null;
+}
+
 /** Points for one race: position (1-based) → points. */
 export const pointsFor = (position) => CUP_POINTS[position - 1] || 0;
 
@@ -103,7 +118,7 @@ export const pointsFor = (position) => CUP_POINTS[position - 1] || 0;
  * points must add up to what those races hand out.
  */
 export function checkCup(cup, runTracks, players) {
-  const def = CUPS[cup?.id];
+  const def = cupDef(cup);
   if (!def) return { ok: false, error: 'unknown_cup' };
   const n = def.tracks.length;
   if (runTracks.length < n || runTracks.slice(-n).join() !== def.tracks.join()) return { ok: false, error: 'cup_races_missing' };

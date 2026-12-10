@@ -34,3 +34,4 @@ button.danger { background: #c33; }
 .room-opts .note { flex-basis: 100%; font-size: 0.8em; }
 .kick { font-size: 0.75em; padding: 0.1em 0.5em; margin-left: 0.3em; }
 [data-start] { margin-left: auto; }
+.room-opts .races input { width: 17rem; font: inherit; }

@@ -9,6 +9,8 @@ function optsForm(r) {
     `<option value="${v}" ${String(o[k]) === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   return `<form class="room-opts" data-code="${esc(r.code)}">
     ${Object.entries(GAME_OPTS).map(([k, def]) => sel(k, def)).join('')}
+    <label class="races">Custom cup races <input data-k="races" value="${esc((o.races || []).join(', '))}" placeholder="meadow, city, snow"
+      title="Track ids in the order they are played (used when Mode is Custom cup): ${Object.keys(GAME_OPTS.track.values).join(', ')}"></label>
     <button type="submit">Apply to this room</button>
     <span class="muted note">${r.gameOpts ? 'Showing the TV\'s current settings.' : 'This TV hasn\'t reported its settings yet (older page).'} Changes reach the TV at once and count from its next race.</span>
   </form>`;
@@ -161,7 +163,8 @@ $('live').addEventListener('submit', async (e) => {
   if (!f) return;
   e.preventDefault();
   const opts = {};
-  f.querySelectorAll('select[data-k]').forEach((s) => { opts[s.dataset.k] = s.value; });
+  f.querySelectorAll('select[data-k], input[data-k]').forEach((s) => { opts[s.dataset.k] = s.value; });
+  if (!opts.races.trim()) delete opts.races;
   const btn = f.querySelector('button');
   btn.disabled = true; btn.textContent = 'Applying…';
   try {

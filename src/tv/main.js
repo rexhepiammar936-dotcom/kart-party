@@ -5,7 +5,7 @@ import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours , CAR_TYPES } from '../
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
-import { CUPS } from '../shared/results.js';
+import { CUPS, cleanRaces, DEFAULT_RACES, MAX_RACES } from '../shared/results.js';
 import { cleanGameOpts } from '../shared/game-opts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -137,9 +137,59 @@ let models = null;
 let game = null;
 const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day' }, store.get('kp_tv_opts', {}));
 $('optMode').value = opts.mode;
-const syncMode = () => { $('optTrack').disabled = !!CUPS[opts.mode]; };
+opts.races = cleanRaces(opts.races) || [...DEFAULT_RACES];
+const cupName = () => (opts.mode === 'custom' ? 'Custom Cup' : CUPS[opts.mode]?.name);
+const syncMode = () => {
+  const custom = opts.mode === 'custom';
+  $('optTrack').disabled = !!CUPS[opts.mode];
+  $('optTrack').closest('label').hidden = custom; // the race list replaces the track picker
+  $('racesBtn').hidden = !custom;
+  if (!custom) openRaces(false);
+};
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
 $('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optSound').value = sfx.muted ? 'off' : 'on';
+// ---- custom cup: race list (how many, which tracks, in what order) ----
+const TRACK_OPTS = [...$('optTrack').options].map((o) => [o.value, o.textContent]);
+function renderRaces() {
+  const r = opts.races, n = r.length;
+  $('racesList').innerHTML = r.map((t, i) => `<li data-i="${i}"><span class="n">${i + 1}.</span>
+    <select aria-label="Race ${i + 1}">${TRACK_OPTS.map(([v, l]) => `<option value="${v}" ${v === t ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <button data-a="up" title="Play earlier" ${i === 0 ? 'disabled' : ''}>↑</button><button data-a="down" title="Play later" ${i === n - 1 ? 'disabled' : ''}>↓</button>
+    <button data-a="del" title="Remove" ${n === 1 ? 'disabled' : ''}>✕</button></li>`).join('');
+  $('racesCount').textContent = `${n} race${n > 1 ? 's' : ''}`;
+  $('racesSum').textContent = `${n} race${n > 1 ? 's' : ''}`;
+  $('raceAdd').disabled = n >= MAX_RACES;
+}
+function racesChanged() { store.set('kp_tv_opts', opts); renderRaces(); settingsSummary(); updateStart(); setTimeout(reportOpts); }
+function openRaces(open) { $('racesPanel').hidden = !open; $('racesBtn').setAttribute('aria-expanded', String(open)); }
+$('racesBtn').addEventListener('click', () => openRaces($('racesPanel').hidden));
+$('racesClose').addEventListener('click', () => openRaces(false));
+$('racesList').addEventListener('change', (e) => { const i = +e.target.closest('li').dataset.i; opts.races[i] = e.target.value; racesChanged(); });
+$('racesList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const r = opts.races, i = +b.closest('li').dataset.i;
+  if (b.dataset.a === 'del' && r.length > 1) r.splice(i, 1);
+  else if (b.dataset.a === 'up' && i > 0) [r[i - 1], r[i]] = [r[i], r[i - 1]];
+  else if (b.dataset.a === 'down' && i < r.length - 1) [r[i + 1], r[i]] = [r[i], r[i + 1]];
+  racesChanged();
+});
+$('raceAdd').addEventListener('click', () => {
+  if (opts.races.length >= MAX_RACES) return;
+  const used = new Set(opts.races); // suggest a track that isn't in the list yet
+  opts.races.push((TRACK_OPTS.find(([v]) => !used.has(v)) || TRACK_OPTS[0])[0]);
+  racesChanged();
+});
+$('raceShuffle').addEventListener('click', () => {
+  const r = opts.races;
+  for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
+  racesChanged();
+});
+$('raceAll').addEventListener('click', () => { opts.races = TRACK_OPTS.map(([v]) => v); racesChanged(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('racesPanel').hidden) openRaces(false); });
+addEventListener('pointerdown', (e) => { if (!$('racesPanel').hidden && !e.target.closest('#racesPanel, #racesBtn')) openRaces(false); });
+renderRaces();
+$('optMode').addEventListener('change', (e) => { if (e.target.value === 'custom') { openSettings(false); openRaces(true); } }); // pick the races right away
+
 for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather']]) {
   $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); syncMode(); updateStart(); });
 }
@@ -148,7 +198,7 @@ syncMode();
 function settingsSummary() {
   const parts = [];
   if (opts.mode === 'trial') parts.push('Time trial');
-  else if (opts.mode !== 'single') parts.push(CUPS[opts.mode]?.name);
+  else if (opts.mode !== 'single') parts.push(cupName());
   if (opts.weather !== 'day') parts.push($('optWeather').selectedOptions[0].textContent.replace(/ \(.*\)/, ''));
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
@@ -166,7 +216,7 @@ settingsSummary();
 // ---- settings shared with the room / admin page ----
 const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', split: 'optSplit', sound: 'optSound' };
 const currentOpts = () => ({ mode: opts.mode, track: opts.track, laps: opts.laps, difficulty: opts.difficulty, items: opts.items, weather: opts.weather,
-  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, sound: sfx.muted ? 'off' : 'on' });
+  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, sound: sfx.muted ? 'off' : 'on', races: opts.races });
 let lastSent = '';
 function reportOpts(force) {
   const o = currentOpts(), s = JSON.stringify(o);
@@ -178,6 +228,7 @@ room.addEventListener('opts', (e) => {
   const o = cleanGameOpts(e.detail);
   for (const [k, v] of Object.entries(o)) {
     if (k === 'sound') { if ((v === 'off') !== sfx.muted) sfx.toggleMute(); $('optSound').value = v; continue; }
+    if (k === 'races') { opts.races = v; renderRaces(); continue; }
     opts[k] = v;
     $(OPT_IDS[k]).value = String(v);
   }
@@ -193,7 +244,7 @@ function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;
   const b = $('startBtn');
   b.disabled = !models || n === 0 || !!game;
-  const what = CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
+  const what = opts.mode === 'custom' ? `Start Custom Cup · ${opts.races.length} race${opts.races.length > 1 ? 's' : ''}` : CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
   b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''}${opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` + ${4 - n} CPU`})`;
 }
 room.addEventListener('players', updateStart);
@@ -202,13 +253,14 @@ room.addEventListener('admin', (e) => { if (e.detail === 'start' && !$('startBtn
 function startRace() {
   if (game || !models) return;
   // Grand Prix: one Game per race; the cup state (which race, points) is passed from race to race.
-  const gp = CUPS[opts.mode] ? { cup: opts.mode, index: 0, points: [0, 0, 0, 0] } : null;
+  const def = opts.mode === 'custom' ? { name: 'Custom Cup', tracks: [...opts.races] } : CUPS[opts.mode];
+  const gp = def ? { cup: opts.mode, name: def.name, tracks: def.tracks, index: 0, points: [0, 0, 0, 0] } : null;
   launch(gp);
 }
 function launch(gp) {
   $('game').hidden = false;
   sfx.ensure(); // the Start click/Enter press allows audio
-  const track = gp ? CUPS[gp.cup].tracks[gp.index] : opts.track;
+  const track = gp ? gp.tracks[gp.index] : opts.track;
   game = new Game({
     container: $('game'), room, models, gp,
     onNext: (next) => { game = null; launch(next); },

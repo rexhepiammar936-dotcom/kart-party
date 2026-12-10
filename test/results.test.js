@@ -99,3 +99,19 @@ test('ghost laps: a real recorded lap passes; forged, off-track or teleporting o
   assert.equal(checkGhost(g, 'meadow', best).error === undefined, false, 'wrong track is refused');
   assert.equal(checkGhost({ ...g, s: [1, 2] }, 'alpine', best).error, 'bad_ghost');
 });
+
+test('custom cup: race list cleaned; cup result checked against the chosen races', async () => {
+  const { cleanRaces, cupDef, checkCup, MAX_RACES } = await import('../src/shared/results.js');
+  const { cleanGameOpts } = await import('../src/shared/game-opts.js');
+  assert.deepEqual(cleanRaces('city, snow,nope, city'), ['city', 'snow', 'city']);
+  assert.equal(cleanRaces([]), null);
+  assert.equal(cleanRaces(Array(40).fill('meadow')).length, MAX_RACES);
+  assert.deepEqual(cleanGameOpts({ mode: 'custom', races: ['snow', 'meadow'] }), { mode: 'custom', races: ['snow', 'meadow'] });
+  assert.deepEqual(cupDef({ id: 'custom', tracks: ['lagoon'] }), { name: 'Custom Cup', tracks: ['lagoon'] });
+  assert.equal(cupDef({ id: 'custom', tracks: ['x'] }), null);
+  assert.equal(cupDef({ id: 'toString' }), null);
+  const players = [{ name: 'A', color: '#f00' }, null, null, null];
+  const ok = checkCup({ id: 'custom', tracks: ['snow', 'city'], points: [20, 14, 10, 6] }, ['meadow', 'snow', 'city'], players);
+  assert.ok(ok.ok && ok.cup.name === 'Custom Cup' && ok.cup.entries[0].name === 'A');
+  assert.equal(checkCup({ id: 'custom', tracks: ['snow', 'city'], points: [20, 14, 10, 6] }, ['city', 'snow'], players).error, 'cup_races_missing');
+});

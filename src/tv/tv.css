@@ -64,6 +64,7 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .btn.start { font-size: 1.15rem; padding: 0.7rem 1.6rem; }
 .btn.ghost { background: transparent; color: var(--text); border: 0.12rem solid #fff6; }
 .opt { display: flex; align-items: center; gap: 0.4rem; }
+.opt[hidden] { display: none; }
 .opt select { font: inherit; background: var(--panel); color: var(--text); border: 1px solid #fff3; border-radius: 0.4rem; padding: 0.3rem 0.4rem; }
 
 /* ---- race ---- */
@@ -208,3 +209,16 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .settings-panel .btn { justify-self: end; margin-top: 0.3rem; }
 /* drift label low in the view, under the car */
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 2.3em; font-size: 1.1em; }
+/* custom cup race list */
+.races-panel { min-width: 24rem; max-height: calc(100vh - 8rem); overflow: auto; }
+.races-panel h3 small, .races-hint { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+.races-hint { margin: -0.3rem 0 0; font-weight: 500; }
+.races-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.races-list li { display: grid; grid-template-columns: 1.8rem 1fr auto auto auto; gap: 0.35rem; align-items: center; }
+.races-list .n { font-weight: 800; color: var(--muted); text-align: right; }
+.races-list select { width: 100%; font: inherit; background: #0003; color: var(--text); border: 1px solid #fff3; border-radius: 0.4rem; padding: 0.3rem 0.4rem; }
+.races-list button { width: 2rem; height: 2rem; border-radius: 0.5rem; border: 1px solid #fff3; background: #ffffff12; color: inherit; font: inherit; cursor: pointer; }
+.races-list button:disabled { opacity: 0.3; cursor: default; }
+.races-list button:hover:not(:disabled) { background: #ffffff26; }
+.races-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.races-tools .btn { margin: 0; justify-self: auto; padding: 0.35rem 0.8rem; font-size: 0.9rem; }

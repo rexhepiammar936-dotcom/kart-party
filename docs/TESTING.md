@@ -211,3 +211,13 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 |---|---|
 | Lobby CPU setting "Off (players only)": only the players race, CPU cars are gone, items stay on, places count only players | tested (unit test; browser race with 2 simulated phones: 2 karts, items on, no errors) |
 | Also in the admin room settings; cup standings list only the players; results page shows "no CPUs" | tested (shared option list; code check) |
+
+## Custom cup
+
+| Item | Status |
+|---|---|
+| Settings → Mode → "Custom cup": a race list opens; add (up to 16), remove, move up/down, change track, shuffle, all tracks; repeats allowed; saved on the TV | tested (browser: built a list, reordered, removed; checked the saved list) |
+| Races are played in the list order; intro shows "Custom Cup · Race N of M" | tested (browser: started a 2-race cup, checked race 1 and race 2 tracks) |
+| Admin room settings: "Custom cup races" field (track ids, comma separated) reaches the TV | tested (browser: admin API changed the list, TV and admin form showed it) |
+| Cup result saved only if the saved races match the chosen list and the points add up | tested (unit test) |
+| Playing a full custom cup to the end with real phones | needs manual test by you |
