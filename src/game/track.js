@@ -37,6 +37,16 @@ export const TRACKS = {
     theme: { ground: '#e9d9a6', grassA: '#8ed36c', grassB: '#86ca65', bank: '#e3d29c', sky: 0x7fd6f2, trees: 140, treeTint: 0x9cff8a, sea: { color: 0x1fa6c9, rim: 0xf3e6bd }, fx: 'boats' },
     pieces: ["SF", "S20", "S:10", "L90", "S20", "S20", "S:10", "R45", "S20", "S20", "S:10", "R45", "S20", "S20", "S20", "L90", "S20", "S20", "S:10", "L90", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:19.355", "LH", "S:10", "R90", "S20", "S20", "S20", "S20", "S20", "S20", "S:15.355", "L90"],
   },
+  city: {
+    name: 'City Circuit',
+    theme: { ground: '#9a9ea5', grassA: '#6f7a66', grassB: '#68725f', bank: '#8d9198', sky: 0xb9cfe3, trees: 24, fx: 'city' },
+    pieces: ["SF", "S20", "S20", "L90", "S:10", "R90", "S:10", "L90", "S20", "S20", "S20", "S20", "S20", "S:10", "L90", "S20", "S20", "S20", "L90", "S20", "S20", "S20", "R90", "S:10", "L90", "S20", "S20", "S20", "L90"],
+  },
+  snow: {
+    name: 'Snow Peak',
+    theme: { ground: '#e6ecf3', grassA: '#f2f6fb', grassB: '#e9eff7', bank: '#dde5ef', sky: 0xd3e5f5, trees: 320, treeTint: 0xdbeeff, fx: 'snow', grip: 0.92 },
+    pieces: ["SF", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:26.426", "LH", "S:10", "R45", "S20", "S20", "S20", "R45", "S20", "S20", "S20", "L90", "S20", "S20", "S:10", "L90", "S20", "S20", "R90", "S20", "S20", "S20", "L90", "S20", "S20", "S:22.426", "L90"],
+  },
 };
 
 function catmull(p0, p1, p2, p3, t) {

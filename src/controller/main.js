@@ -3,7 +3,7 @@ import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONS
 import { InputSender } from '../shared/input-sender.js';
 import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '../shared/net-util.js';
 import { Tilt, angleToSteer } from './tilt.js';
-import { ITEM_DEFS } from '../game/items.js';
+import { ITEM_DEFS, ROLL_IDS } from '../game/items.js';
 import { KART } from '../game/tuning.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,7 +92,9 @@ function setConn(ok, text) {
   $('connText').textContent = text;
 }
 
+let leftRoom = false; // set by the Leave button: never reconnect after that
 function connect() {
+  if (leftRoom) return;
   const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color, car: profile.car });
   const sock = new WebSocket(wsUrl(`/ws/${code}?${q}`));
   ws = sock;
@@ -109,7 +111,7 @@ function connect() {
     onMessage(m);
   };
   sock.onclose = async () => {
-    if (ws !== sock || fatal) return;
+    if (ws !== sock || fatal || leftRoom) return;
     setConn(false, 'Reconnecting…');
     if (!opened && (await checkDailyLimit())) {
       showMessage(limitMessage(), { retry: true });
@@ -169,7 +171,7 @@ function onMessage(m) {
       if (d.rec) setTimeout(() => flash(d.rec, 3500), 3600);
       if (d.it !== undefined) { setItem(d.it); itemEventAt = performance.now(); }
       if (d.used) { fireAnim(); if (d.dur) setEffect(d.used, d.dur, d.dur); }
-      if (d.hit) { flash(d.hit === 'oil' ? 'Slipping!' : 'Spun out!', 900); setEffect(d.hit === 'oil' ? 'oil' : 'spin', 1.5, 1.5); }
+      if (d.hit) { flash(d.hit === 'oil' ? 'Slipping!' : d.hit === 'snowball' ? 'Frozen!' : 'Spun out!', 900); setEffect(d.hit === 'oil' ? 'oil' : d.hit === 'snowball' ? 'frozen' : 'spin', 1.5, 1.5); }
       if (d.blk) flash(d.blk === 'shield' ? 'Shield blocked it!' : 'Star!', 900);
       break;
     }
@@ -239,8 +241,8 @@ function updateButtons() {
 let itemNow = '';
 let itemEventAt = 0;
 let effect = null;          // {id, left, total, at}
-const ROLL = Object.keys(ITEM_DEFS);
-const RING_COLORS = { star: '#ffd84a', shield: '#58d2ff', mushroom: '#ff9a2e', magnet: '#6fd6ff', spin: '#ff5a5a', oil: '#ff5a5a' };
+const ROLL = ROLL_IDS;
+const RING_COLORS = { frozen: '#9fe3ff', star: '#ffd84a', shield: '#58d2ff', mushroom: '#ff9a2e', magnet: '#6fd6ff', spin: '#ff5a5a', oil: '#ff5a5a' };
 function setItem(it) {
   it = it || '';
   if (it === itemNow) return;
@@ -489,6 +491,16 @@ $('gearBtn').addEventListener('click', () => {
   buildColors($('colorsEdit'), sendProfile);
   buildCars($('carsEdit'), sendProfile);
   $('scrSettings').hidden = false;
+});
+// Leave the room: the room frees our place at once; we don't reconnect. Join puts us back in.
+$('leaveBtn').addEventListener('click', () => {
+  if (!confirm('Leave this room? You can join again with the code on the TV.')) return;
+  leftRoom = true;
+  try { ws?.send(JSON.stringify(['bye'])); } catch {}
+  setTimeout(() => { try { ws?.close(1000, 'left'); } catch {} }, 150);
+  $('scrSettings').hidden = true;
+  showMessage('You left the room. Join again with the code on the TV.', { codeForm: true });
+  $('codeInput').value = code || '';
 });
 $('closeSettings').addEventListener('click', () => {
   const n = $('nameEdit').value.trim().slice(0, 12);

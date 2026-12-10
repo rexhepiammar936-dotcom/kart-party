@@ -36,3 +36,12 @@ All made in code for this game, nothing downloaded:
 * The item boxes, coins, banana, oil slick, rocket, bomb, shield bubble, magnet ring, explosions and particles are built from Three.js shapes.
 * The sound effects are synthesised with the Web Audio API.
 * The item icons on the HUD and the phone are the device's own emoji font.
+
+## Car types
+
+Two more racers from the same 3dassets.dev "Formula Race Cars and Grand Prix Circuit" pack (CC0), taken from the pack scene you uploaded (`model_1.glb`):
+
+* `public/models/gp/ground-effect-racer.glb`: the **Speed** car.
+* `public/models/gp/wedge-airbox-racer.glb`: the **Grip** car.
+
+The **Balanced** car is still the high-nose racer.

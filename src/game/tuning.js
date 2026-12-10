@@ -109,6 +109,8 @@ export const ITEMS = {
     bomb:     [0, 12, 16, 14],
     rocket:   [0, 14, 22, 24],
     star:     [0, 2, 10, 18],
+    turbo3:   [4, 10, 14, 14],
+    snowball: [8, 14, 12, 8],
   },
   strong: ['rocket', 'star', 'bomb'],
   repeatPenalty: 0.2,     // weight multiplier for getting the same strong item twice in a row
@@ -121,6 +123,8 @@ export const ITEMS = {
   bananaLife: 45, bananaRadius: 1.0,
   oilLife: 25, oilRadius: 2.6, oilRetrigger: 2,
   rocketSpeed: 50, rocketLife: 9, rocketRadius: 1.1, rocketTurn: 5, rocketLockRange: 30,
+  turboTime: 1.3,
+  snowSpeed: 34, snowLife: 3.5, snowRadius: 1.0,
   bombFuse: 2.6, bombThrow: 14, bombLob: 6, bombGravity: 22, bombFriction: 1.2, bombRadius: 1.0, bombBlast: 7.5,
   // What a hit does (spin/slip seconds, hop, coins lost)
   effects: {
@@ -129,6 +133,7 @@ export const ITEMS = {
     rocket: { spin: 1.5, hop: 4.5, coins: 3 },
     bomb: { spin: 1.7, hop: 5.5, coins: 3 },
     star: { spin: 1.2, hop: 3, coins: 2 },
+    snowball: { freeze: 1.1, hop: 1.2, coins: 1 },
   },
   starReach: 0.8,         // a star car spins out cars within this gap of its body
   cpuMinHold: 1.0,        // CPUs hold a new item at least this long before deciding

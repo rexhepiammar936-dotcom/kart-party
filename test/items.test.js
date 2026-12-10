@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TrackPath, TRACKS } from '../src/game/track.js';
 import { Kart, collideKarts } from '../src/game/kart.js';
-import { ItemSystem, ITEM_DEFS, ITEM_IDS, rollItem } from '../src/game/items.js';
+import { ItemSystem, ITEM_DEFS, ITEM_IDS, ROLL_IDS, rollItem } from '../src/game/items.js';
 import { RaceLogic } from '../src/game/race-logic.js';
 import { ITEMS, KART } from '../src/game/tuning.js';
 
@@ -58,7 +58,7 @@ test('distribution: leaders get defensive items, last place gets the strong ones
 });
 
 test('1. one player drives through a box, gets an item after the roll, and every item does its job', () => {
-  for (const id of ITEM_IDS) {
+  for (const id of ROLL_IDS) {
     const { karts, sys } = setup([0, 300, 500, 700]);
     const k = karts[3]; // last place, so rockets have a target
     const box = sys.boxes[1];
@@ -72,8 +72,14 @@ test('1. one player drives through a box, gets an item after the roll, and every
     assert.deepEqual(evs(sys, 'got').map((e) => e.item), [id]);
     const speed0 = k.speed;
     press(k, sys);
+    if (id === 'turbo3') {
+      // Three taps, one boost each
+      assert.equal(k.item, 'turbo2'); assert.ok(k.boostT > 1);
+      run(karts, sys, 0.6); press(k, sys); assert.equal(k.item, 'turbo1');
+      run(karts, sys, 0.6); press(k, sys);
+    }
     assert.equal(k.item, null, `${id}: used up`);
-    assert.equal(evs(sys, 'use').length, 1);
+    assert.equal(evs(sys, 'use').length, id === 'turbo3' ? 3 : 1);
     switch (id) {
       case 'mushroom': run(karts, sys, 1); assert.ok(k.speed > speed0 + 3 && k.speed > 31, `boost: ${speed0.toFixed(1)} -> ${k.speed.toFixed(1)}`); break;
       case 'banana': case 'oil': {
@@ -93,6 +99,8 @@ test('1. one player drives through a box, gets an item after the roll, and every
         break;
       }
       case 'shield': assert.ok(k.shieldT > 10); break;
+      case 'turbo3': assert.ok(k.boostT > 0.5); break;
+      case 'snowball': assert.ok(sys.objects.some((x) => x.type === 'snowball')); break;
       case 'magnet': assert.ok(k.magnetT > 7); break;
       case 'star': assert.ok(k.starT > 6); break;
     }
@@ -336,4 +344,21 @@ test('full races with items on every track still finish, with CPUs using items',
     assert.equal(race.state, 'finished', `${id}: race finished`);
     assert.ok(uses >= 4, `${id}: CPUs used items (${uses}, ${hits} hits)`);
   }
+});
+
+test('snowball: flies straight, freezes the car it hits (no steering, slows), shield blocks it', () => {
+  const { karts, sys } = setup([100, 400, 600, 140]);
+  const target = karts[3]; target.speed = 10; target.input.accel = false;
+  karts[0].speed = 25; karts[0].item = 'snowball';
+  press(karts[0], sys);
+  let frozenSeen = false;
+  run(karts, sys, 3, () => { if (target.frozenT > 0) frozenSeen = true; });
+  assert.ok(frozenSeen, 'target frozen');
+  assert.equal(evs(sys, 'hit').filter((e) => e.kind === 'snowball').length, 1);
+  assert.equal(sys.objects.length, 0, 'snowball gone');
+  // with a shield
+  const s2 = setup([100, 400, 600, 140]);
+  s2.karts[3].shieldT = 9; s2.karts[3].speed = 10; s2.karts[0].speed = 25; s2.karts[0].item = 'snowball';
+  press(s2.karts[0], s2.sys); run(s2.karts, s2.sys, 3);
+  assert.equal(s2.karts[3].frozenT || 0, 0); assert.equal(evs(s2.sys, 'block').length, 1);
 });

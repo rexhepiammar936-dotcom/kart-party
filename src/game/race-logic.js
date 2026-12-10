@@ -43,9 +43,15 @@ export class RaceLogic {
     }
     // Grid: opts.grid = slots from pole position backwards (the game passes a random order for the first
     // race, then the finishing order of the previous race). Without it: humans first, then by slot.
-    const order = Array.isArray(opts.grid) && opts.grid.length === 4 && new Set(opts.grid).size === 4
+    let order = Array.isArray(opts.grid) && opts.grid.length === 4 && new Set(opts.grid).size === 4
       ? opts.grid.map((s) => this.karts[s])
       : [...this.karts].sort((a, b) => (b.human - a.human) || a.slot - b.slot);
+    // Time trial: only the players race. The CPU karts are taken out (not simulated, not shown).
+    this.trial = !!opts.trial;
+    if (this.trial) {
+      for (const k of this.karts) if (!k.human) { k.out = true; k.place(track, 0, 0); k.x = k.z = 1e6; }
+      order = order.filter((k) => !k.out);
+    }
     order.forEach((k, row) => {
       const back = 6 + row * 6;
       k.place(track, this.L - back, row % 2 ? 4.5 : -4.5);
@@ -53,7 +59,7 @@ export class RaceLogic {
     });
     this.rank(); // so positions/standings exist before the first update
     // Power-ups (lobby option; on by default)
-    this.items = opts.items === false ? null : new ItemSystem(track, this.karts, this.rng);
+    this.items = opts.items === false || this.trial ? null : new ItemSystem(track, this.karts, this.rng);
   }
 
   setHumanControl(slot, humanDriving) {
@@ -84,6 +90,7 @@ export class RaceLogic {
     }
 
     this.karts.forEach((k, i) => {
+      if (k.out) return;
       if (k.cpuControl) {
         this.drivers[i].think(dt, this.track, this.karts, best == null || k.human ? 0 : k.dist - best);
         if (k.finished && k.human) k.speedMul = 0.8; // auto-drive gently after the finish
@@ -95,7 +102,7 @@ export class RaceLogic {
       if (!racing) { k.input.accel = false; k.input.brake = false; k.input.drift = false; k.input.item = false; }
     });
     if (racing) {
-      for (const k of this.karts) k.update(dt, this.track);
+      for (const k of this.racers) k.update(dt, this.track);
       // Ghost recording: one sample [x, z, heading] (as integers) every GHOST_DT seconds of the lap.
       for (const k of this.karts) {
         if (!k.human || k.finished || k.lap < 1) continue;
@@ -103,17 +110,17 @@ export class RaceLogic {
         const idx = Math.floor((this.time - k.lapStart) / GHOST_DT + 1e-6);
         if (k.rec.length / 3 <= idx && k.rec.length < 3 * 1800) k.rec.push(Math.round(k.x * 10), Math.round(k.z * 10), Math.round(k.heading * 100));
       }
-      collideKarts(this.karts);
-      for (const k of this.karts) k.constrain(this.track);
+      collideKarts(this.racers);
+      for (const k of this.racers) k.constrain(this.track);
     }
     this.items?.update(dt, racing);
-    for (const k of this.karts) this.progress(k, dt, racing);
+    for (const k of this.racers) this.progress(k, dt, racing);
     this.rank();
 
     if (this.state === 'racing') {
       const humans = this.karts.filter((k) => k.human);
       const allHumansDone = humans.length > 0 && humans.every((k) => k.finished);
-      const allDone = this.karts.every((k) => k.finished);
+      const allDone = this.racers.every((k) => k.finished);
       const grace = this.firstFinish != null && this.time - this.firstFinish > RACE.finishGrace;
       if (allHumansDone || allDone || grace) {
         this.state = 'finished';
@@ -180,8 +187,11 @@ export class RaceLogic {
     this.events.push({ type: 'respawn', slot: k.slot });
   }
 
+  /** The karts taking part (all four, or only the players in a time trial). */
+  get racers() { return this._racers || (this._racers = this.karts.filter((k) => !k.out)); }
+
   rank() {
-    const sorted = [...this.karts].sort((a, b) => {
+    const sorted = [...this.racers].sort((a, b) => {
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished !== b.finished) return a.finished ? -1 : 1;
       return b.dist - a.dist;

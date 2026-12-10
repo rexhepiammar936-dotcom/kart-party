@@ -12,6 +12,8 @@ Drive through a floating **?** box to get an item. Tap the **ITEM** button on yo
 | Magnet | 🧲 | Coins within 18 m fly to you | 8 s |
 | Star | ⭐ | Invincible, a bit faster, ignores grass slowdown. Cars you touch spin out | 7 s |
 | Oil slick | 🛢️ | Dropped behind you. Cars on it lose grip and their steering wanders, but they don't spin | Stays 25 s |
+| Turbo ×3 | 🔥 | Three short boosts (1.3 s each): one per tap of ITEM | — |
+| Snowball | ❄️ | Thrown straight ahead, bounces off a barrier once. The car it hits is frozen for 1.1 s: no steering or gas, sliding to a crawl, icy blue | Up to 3.5 s |
 
 **Coins:** lines of coins lie on every track. Each coin adds 1 % top speed, up to 10 coins (+10 %). Getting hit makes you lose 2–3 coins (none for oil).
 

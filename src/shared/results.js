@@ -18,10 +18,12 @@ export const TRACK_INFO = {
   woods: { name: 'Autumn Woods', length: 1019.0 },
   volcano: { name: 'Volcano Ridge', length: 960.0 },
   lagoon: { name: 'Lagoon Coast', length: 991.4 },
+  city: { name: 'City Circuit', length: 706.7 },
+  snow: { name: 'Snow Peak', length: 935.6 },
 };
 export const MAX_AVG_SPEED = 56;  // m/s over a whole lap; a car's boosted top speed is ~51 m/s (with 10 coins)
 export const MAX_LAPS = 9;
-export const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
+export const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert', 'trial'];
 export const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -87,7 +89,8 @@ export function fmtTime(s) {
 export const CUPS = {
   classic: { name: 'Classic Cup', tracks: ['meadow', 'dunes', 'alpine'] },
   wild: { name: 'Wild Cup', tracks: ['woods', 'volcano', 'lagoon'] },
-  tour: { name: 'Grand Tour', tracks: ['meadow', 'dunes', 'alpine', 'woods', 'volcano', 'lagoon'] },
+  street: { name: 'Street Cup', tracks: ['city', 'snow', 'alpine'] },
+  tour: { name: 'Grand Tour', tracks: ['meadow', 'dunes', 'alpine', 'woods', 'volcano', 'lagoon', 'city', 'snow'] },
 };
 export const CUP_POINTS = [10, 7, 5, 3]; // 1st..4th
 

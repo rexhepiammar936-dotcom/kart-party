@@ -234,6 +234,13 @@ export class Room extends DurableObject {
         this.sendTv(['i', att.slot, m[1] | 0, Math.max(-half, Math.min(half, m[2] | 0)), buttons]);
         const rtt = Number(m[4]);
         if (rtt > 0 && rtt < 10000) { this.counts.rttSum += rtt; this.counts.rttN++; }
+      } else if (m[0] === 'bye') {
+        // The player pressed Leave: free the slot straight away (in a race the CPU takes the car over).
+        this.room.players[att.slot] = null;
+        await this.save();
+        this.sendTv(['leave', att.slot, 'left', true]);
+        try { ws.close(1000, 'left'); } catch {}
+        this.ctx.waitUntil(this.flushStats(false));
       } else if (m[0] === 'p') {
         p.name = cleanName(m[1]);
         p.color = uniqueColor(this.room.players, att.slot, cleanColor(m[2], att.slot));

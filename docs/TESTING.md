@@ -179,6 +179,17 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Admin "Kick": the phone is told and disconnected (no automatic reconnect), the slot is freed; the player can join again with Join | tested (headless Chrome phone page) |
 | During a race the change applies from the next race | by design (the race already started with its settings); **check on the real site** |
 
+## Car looks, Leave button, time trial, new items, City Circuit and Snow Peak
+
+| Test | Status |
+|---|---|
+| Each car type has its own model: Balanced = high-nose, Speed = ground-effect, Grip = wedge-airbox racer (all CC0, same pack); paint in the player's colour, wheels spin and steer | tested (podium screenshot) |
+| Phone settings → Leave room: the room frees the place at once, the phone stops reconnecting and shows the join form | built; covered by the same room code path as Kick (tested). **Try it on a phone** |
+| Time trial: only players race (CPU karts out of the simulation and hidden), items off, ghost on, results saved as "trial" | tested (unit test) |
+| Turbo ×3: three boosts, one per tap; Snowball: flies straight, bounces once, freezes the car it hits; shield blocks it | tested (unit tests) |
+| City Circuit (707 m) and Snow Peak (936 m, 8 % less grip): close exactly, joins flush, CPUs finish on all levels | tested (unit tests, top-down join sheets, headless races) |
+| City at night: windows light up; Snow Peak: snowfall | tested (screenshots) |
+
 ## Later phases
 
 | Test | Status |

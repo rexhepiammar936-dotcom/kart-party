@@ -15,12 +15,15 @@ const BASE = '/models/racing-kit/';
 const GP_BASE = '/models/gp/';
 // The players' car: "1990s high-nose racer" from the same 3dassets.dev pack (CC0).
 const CAR_URL = GP_BASE + 'high-nose-racer.glb';
+// One look per car type (same pack, CC0): Balanced = high-nose racer, Speed = the low ground-effect
+// racer, Grip = the wide wedge-airbox racer.
+const CAR_TYPE_MODELS = { racer_speed: GP_BASE + 'ground-effect-racer.glb', racer_grip: GP_BASE + 'wedge-airbox-racer.glb' };
 let cache = null;
 
 export function loadModels(onProgress) {
   if (cache) return cache;
   const loader = new GLTFLoader();
-  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ...GP_MODELS.map((n) => [n, GP_BASE + n + '.glb']), ['racer', CAR_URL]];
+  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ...GP_MODELS.map((n) => [n, GP_BASE + n + '.glb']), ['racer', CAR_URL], ...Object.entries(CAR_TYPE_MODELS)];
   let done = 0;
   cache = Promise.all(urls.map(([n, url]) => loader.loadAsync(url).then((g) => {
     done++;
@@ -61,8 +64,8 @@ export const KART_MODEL_YAW = 0;
  * Wheels spin (rotation.x) and the front ones steer (rotation.y); for models without wheel groups,
  * the wheel parts are regrouped under a pivot at the wheel centre. Returns a Group with userData.wheels.
  */
-export function makeKartModel(models, color) {
-  const car = models.racer.clone(true);
+export function makeKartModel(models, color, carType = 'balanced') {
+  const car = (models['racer_' + carType] || models.racer).clone(true);
   car.position.set(0, 0, 0);
   car.traverse((o) => {
     if (!o.isMesh) return;

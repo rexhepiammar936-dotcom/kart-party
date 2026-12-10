@@ -52,6 +52,26 @@ export const ITEM_DEFS = {
     duration: ITEMS.starTime, kind: 'self', sync: 'kart effect (starT)', cleanup: 'timer runs out',
     use(sys, k) { k.starT = ITEMS.starTime; k.spinT = 0; k.slipT = 0; },
   },
+  turbo3: {
+    id: 'turbo3', name: 'Turbo ×3', icon: '🔥', desc: 'Three short boosts: one per tap of ITEM.',
+    duration: ITEMS.turboTime, kind: 'self', sync: 'kart effect (boostT) + item in hand (turbo2, turbo1)', cleanup: 'the last tap uses it up',
+    use(sys, k) { turboBoost(k); k.item = 'turbo2'; },
+  },
+  turbo2: {
+    id: 'turbo2', name: 'Turbo ×2', icon: '🔥', desc: 'Two boosts left.', duration: ITEMS.turboTime, kind: 'self', roll: false,
+    sync: 'item in hand', cleanup: 'see turbo3',
+    use(sys, k) { turboBoost(k); k.item = 'turbo1'; },
+  },
+  turbo1: {
+    id: 'turbo1', name: 'Turbo ×1', icon: '🔥', desc: 'One boost left.', duration: ITEMS.turboTime, kind: 'self', roll: false,
+    sync: 'item in hand', cleanup: 'see turbo3',
+    use(sys, k) { turboBoost(k); },
+  },
+  snowball: {
+    id: 'snowball', name: 'Snowball', icon: '❄️', desc: 'Thrown straight ahead; bounces off a barrier once. Freezes the car it hits for a moment.',
+    duration: ITEMS.snowLife, kind: 'projectile', sync: 'projectile object', cleanup: 'removed on a hit, at its second barrier, or at the end of its lifetime',
+    use(sys, k) { sys.throwSnowball(k); },
+  },
   oil: {
     id: 'oil', name: 'Oil slick', icon: '🛢️', desc: 'Dropped behind you. Cars on it lose grip and steering.',
     duration: ITEMS.oilLife, kind: 'trap', sync: 'trap object', cleanup: 'removed after its lifetime or when blown up',
@@ -59,7 +79,14 @@ export const ITEM_DEFS = {
   },
 };
 
+function turboBoost(k) {
+  k.boostT = Math.max(k.boostT, ITEMS.turboTime);
+  k.itemBoostT = Math.max(k.itemBoostT, ITEMS.turboTime);
+}
+
 export const ITEM_IDS = Object.keys(ITEM_DEFS);
+/** Items a box can give (turbo2/turbo1 are only what's left of a Turbo ×3). */
+export const ROLL_IDS = ITEM_IDS.filter((id) => ITEM_DEFS[id].roll !== false);
 
 /**
  * Pick an item for a kart in `position` (1 = leader) out of `count` karts.
@@ -71,7 +98,7 @@ export function rollItem(position, count, rng = Math.random, lastItem = null, od
   const entries = [];
   let total = 0;
   for (const id of Object.keys(odds)) {
-    if (!ITEM_DEFS[id]) continue;
+    if (!ITEM_DEFS[id] || ITEM_DEFS[id].roll === false) continue;
     let w = odds[id][col] || 0;
     if (id === lastItem && ITEMS.strong.includes(id)) w *= ITEMS.repeatPenalty;
     if (w <= 0) continue;
@@ -279,6 +306,43 @@ export class ItemSystem {
     });
   }
 
+  throwSnowball(k) {
+    const [fx, fz] = fwdOf(k);
+    const off = KART.halfLength + 1.2;
+    return this.add({
+      type: 'snowball', owner: k.slot, x: k.x + fx * off, z: k.z + fz * off, y: k.y + 0.8, heading: k.heading,
+      speed: Math.max(0, k.speed) + ITEMS.snowSpeed, bounces: 0, hint: k.hint, armT: ITEMS.ownerSafeTime, r: ITEMS.snowRadius, life: ITEMS.snowLife,
+    });
+  }
+
+  stepSnowball(o, dt) {
+    o.x += Math.sin(o.heading) * o.speed * dt;
+    o.z += Math.cos(o.heading) * o.speed * dt;
+    const nn = this.track.nearest(o.x, o.z, o.hint);
+    o.hint = nn.i; o.y = nn.y + 0.8;
+    const lim = TRACK.wallHalf - 0.6;
+    if (Math.abs(nn.lat) > lim) {
+      if (o.bounces >= 1) { this.remove(o, 'wall'); this.events.push({ t: 'boom', x: o.x, y: o.y, z: o.z, r: 0, kind: 'snow' }); return; }
+      // Bounce: mirror the direction about the track direction, push back inside.
+      o.bounces++;
+      const side = Math.sign(nn.lat), wx = -nn.tz * side, wz = nn.tx * side;
+      o.x -= wx * (Math.abs(nn.lat) - lim + 0.1); o.z -= wz * (Math.abs(nn.lat) - lim + 0.1);
+      let vx = Math.sin(o.heading), vz = Math.cos(o.heading);
+      const vin = vx * wx + vz * wz;
+      vx -= 2 * vin * wx; vz -= 2 * vin * wz;
+      o.heading = Math.atan2(vx, vz);
+    }
+    for (const k of this.karts) {
+      if (k.out || !this.canHit(o, k) || Math.abs(k.x - o.x) > 8 || Math.abs(k.z - o.z) > 8) continue;
+      if (this.distToKart(k, o.x, o.z) < o.r) {
+        this.hit(k, 'snowball', o.owner);
+        this.events.push({ t: 'boom', x: o.x, y: o.y, z: o.z, r: 0, kind: 'snow' });
+        this.remove(o, 'hit');
+        return;
+      }
+    }
+  }
+
   throwBomb(k, back) {
     const [fx, fz] = fwdOf(k);
     const dir = back ? -1 : 1;
@@ -321,6 +385,7 @@ export class ItemSystem {
     if (e.spin) k.spinOut(e.spin);
     if (e.slip) { k.slipT = Math.max(k.slipT, e.slip); if (k.drifting) k.endDrift(); }
     if (e.hop) k.hopV = Math.max(k.hopV, e.hop);
+    if (e.freeze) { k.frozenT = Math.max(k.frozenT || 0, e.freeze); k.speed *= 0.55; if (k.drifting) k.endDrift(); }
     const lost = Math.min(k.coins, e.coins || 0);
     k.coins -= lost;
     k.bump = Math.max(k.bump, 8);
@@ -335,6 +400,7 @@ export class ItemSystem {
       if (o.armT > 0) o.armT -= dt;
       if (o.type === 'rocket') this.stepRocket(o, dt);
       else if (o.type === 'bomb') this.stepBomb(o, dt);
+      else if (o.type === 'snowball') this.stepSnowball(o, dt);
       else this.stepTrap(o, dt);
       if (this.objects.includes(o) && o.life <= 0) {
         if (o.type === 'rocket') { this.explode(o.x, o.y, o.z, 0, o.owner, 'rocket'); this.remove(o, 'expired'); }
@@ -462,6 +528,13 @@ export class ItemSystem {
     switch (k.item) {
       case 'rocket': go = !!this.rocketTarget(k) || k.cpuItemT > 12; break;
       case 'bomb': go = near((d) => d > 5, 35) || k.cpuItemT > 10; break;
+      case 'snowball': go = near((d) => d > 6, 45) || k.cpuItemT > 10; break;
+      case 'turbo3': case 'turbo2': case 'turbo1': {
+        let kMax = 0;
+        for (let d = 5; d < 40; d += 5) kMax = Math.max(kMax, Math.abs(this.track.k[this.track.idx(k.s + d)]));
+        go = kMax < 0.015 || k.cpuItemT > 6;
+        break;
+      }
       case 'banana': case 'oil': go = near((d) => d < -4, 25) || k.cpuItemT > 8; break;
       case 'mushroom': {
         let kMax = 0;
@@ -478,6 +551,7 @@ export class ItemSystem {
   /** Current most important effect on a kart, for HUDs and the phone: [id, secondsLeft, totalSeconds]. */
   static activeEffect(k) {
     if (k.starT > 0) return ['star', k.starT, ITEMS.starTime];
+    if (k.frozenT > 0) return ['frozen', k.frozenT, ITEMS.effects.snowball.freeze];
     if (k.spinT > 0) return ['spin', k.spinT, k.spinDur];
     if (k.slipT > 0) return ['oil', k.slipT, ITEMS.effects.oil.slip];
     if (k.itemBoostT > 0) return ['mushroom', k.itemBoostT, ITEMS.boostTime];

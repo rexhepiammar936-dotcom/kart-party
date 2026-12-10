@@ -63,7 +63,7 @@ export class Kart {
     this.visYaw = this.heading;
     this.speed = 0; this.slide = 0; this.yawRate = 0;
     this.boostT = 0; this.drifting = false; this.driftCharge = 0; this.driftLevel = 0; this.driftSide = 0;
-    this.spinT = 0; this.spinAngle = 0; this.slipT = 0; this.itemBoostT = 0;
+    this.spinT = 0; this.spinAngle = 0; this.slipT = 0; this.itemBoostT = 0; this.frozenT = 0;
     this.hop = 0; this.hopV = 0; this.visOff = 0;
     this.hint = -1;
     const nn = track.nearest(this.x, this.z);
@@ -89,9 +89,11 @@ export class Kart {
 
   update(dt, track) {
     const inp = this.input;
+    if (this.frozenT > 0) this.frozenT = Math.max(0, this.frozenT - dt);
+    const frozen = this.frozenT > 0;     // hit by a snowball: no steering, no gas, sliding to a crawl
     const spinning = this.spinT > 0;
-    let steer = spinning ? 0 : Math.max(-1, Math.min(1, inp.steer || 0));
-    const accelIn = inp.accel && !spinning;
+    let steer = spinning || frozen ? 0 : Math.max(-1, Math.min(1, inp.steer || 0));
+    const accelIn = inp.accel && !spinning && !frozen;
     // Timers for status effects
     if (this.slipT > 0) this.slipT = Math.max(0, this.slipT - dt);
     if (this.starT > 0) this.starT = Math.max(0, this.starT - dt);
@@ -165,7 +167,7 @@ export class Kart {
     if (this.offroad && this.boostT <= 0 && this.starT <= 0) maxV = Math.min(maxV, KART.offroadMaxSpeed);
     const prevSpeed = this.speed;
 
-    if (spinning) {
+    if (spinning || frozen) {
       this.speed *= Math.exp(-KART.spinBrake * dt);
     } else if (this.boostT > 0) {
       // Push up to the boosted top speed, not past it (before, the push kept fighting the speed cap).

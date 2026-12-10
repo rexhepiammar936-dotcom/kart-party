@@ -81,3 +81,14 @@ test('grid: given an order, the first slot starts on pole and the rest line up b
   assert.deepEqual(byDist, [3, 1, 0, 2]);
   assert.deepEqual(race.order.map((k) => k.slot), [3, 1, 0, 2], 'positions match the grid before the start');
 });
+
+test('time trial: only the players race; CPU cars are out of the race, items off', () => {
+  const race = new RaceLogic(track, { laps: 1, humans: new Set([0, 2]), trial: true, rng: seeded() });
+  assert.deepEqual(race.racers.map((k) => k.slot), [0, 2]);
+  assert.equal(race.items, null);
+  const inp = { steer: 0, accel: true, brake: false, drift: false };
+  for (let t = 0; t < 10; t += 1 / 120) race.update(1 / 120, () => inp);
+  assert.ok(race.karts[1].out && race.karts[1].x === 1e6, 'CPU kart not simulated');
+  assert.deepEqual(race.results().map((x) => x.slot).sort(), [0, 2]);
+  assert.ok(race.order.every((k) => k.human));
+});

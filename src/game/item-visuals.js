@@ -136,8 +136,11 @@ export class ItemVisuals {
     const fuse = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 5)), brown); fuse.position.set(0.05, 0.75, 0); fuse.rotation.z = -0.4;
     bomb.add(ball, cap, fuse);
 
+    const snowball = new THREE.Group();
+    const snowMat = keep(new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.9, emissive: 0x9fd8ff, emissiveIntensity: 0.25 }));
+    snowball.add(new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.55, 1)), snowMat));
     const fallback = new THREE.Mesh(keep(new THREE.OctahedronGeometry(0.6)), keep(new THREE.MeshBasicMaterial({ color: 0xff66ff })));
-    this.prefabs = { banana, oil, rocket, bomb, fallback };
+    this.prefabs = { banana, oil, rocket, bomb, snowball, fallback };
     this.pools = {};
     this.live = new Map(); // object id -> Object3D
 
@@ -203,6 +206,13 @@ export class ItemVisuals {
         tmpC.set(0xffe14a);
         for (let i = 0; i < 14; i++) fx.sparks.emit(e.x, e.y + 0.3, e.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.45, tmpC, 9, 0.4);
       }
+    } else if (e.t === 'boom' && e.kind === 'snow') {
+      // A puff of snow, not fire
+      tmpC.set(0xeaf6ff);
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 6;
+        fx.smoke.emit(e.x, e.y, e.z, Math.cos(a) * sp, 1 + Math.random() * 4, Math.sin(a) * sp, 0.6 + Math.random() * 0.4, tmpC, 6, 0.45, 1.5);
+      }
     } else if (e.t === 'boom') {
       this.explosion(e.x, e.y, e.z, e.kind === 'bomb' ? ITEMS.bombBlast : 2.6, e.kind);
     } else if (e.t === 'block') {
@@ -243,7 +253,7 @@ export class ItemVisuals {
   }
 
   place(m, o) {
-    m.position.set(o.x, o.type === 'rocket' || o.type === 'bomb' ? o.y : (o.y ?? 0), o.z);
+    m.position.set(o.x, o.type === 'rocket' || o.type === 'bomb' || o.type === 'snowball' ? o.y : (o.y ?? 0), o.z);
     if (o.type === 'rocket') m.rotation.set(0, o.heading, 0);
     else if (o.type === 'banana') m.rotation.set(0, m.userData.rot, 0);
   }
@@ -362,8 +372,13 @@ export class ItemVisuals {
           this.fx.sparks.emit(k.x + Math.cos(a) * r, k.y + 1, k.z + Math.sin(a) * r, -Math.cos(a) * r * 2.5 + k.vx, 0, -Math.sin(a) * r * 2.5 + k.vz, 0.38, tmpC, 0, 0.35);
         }
       }
-      const star = k.starT > 0;
-      if (star) {
+      const star = k.starT > 0 || k.frozenT > 0;
+      if (k.frozenT > 0 && k.starT <= 0) {
+        // Frozen by a snowball: icy blue, with a few ice sparkles
+        tmpC.setRGB(0.55, 0.85, 1);
+        for (const s of o.starMats) { s.m.emissive.copy(tmpC); s.m.emissiveIntensity = 0.8; }
+        if (Math.random() < dt * 20) { tmpC.set(0xdff6ff); this.fx.sparks.emit(k.x + (Math.random() - 0.5) * 2, k.y + 1 + Math.random(), k.z + (Math.random() - 0.5) * 4, 0, 0.8, 0, 0.5, tmpC, 0, 0.4); }
+      } else if (star) {
         const fade = k.starT < 1.5 ? (Math.sin(t * 30) > 0 ? 1 : 0.2) : 1;
         tmpC.setHSL((t * 1.5) % 1, 1, 0.5);
         for (const s of o.starMats) { s.m.emissive.copy(tmpC); s.m.emissiveIntensity = 0.9 * fade; }

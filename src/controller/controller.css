@@ -96,3 +96,5 @@ input[type=text], .field input, .code-form input, #nameEdit { font: inherit; fon
 .cars .ci { font-size: 22px; line-height: 1; }
 .cars b { font-size: 14px; }
 .cars small { font-size: 10px; color: #c8d0ea; text-align: center; line-height: 1.2; }
+
+.big.danger { background: #c9352b; color: #fff; width: 100%; }

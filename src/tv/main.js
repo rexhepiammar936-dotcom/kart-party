@@ -137,7 +137,7 @@ let models = null;
 let game = null;
 const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day' }, store.get('kp_tv_opts', {}));
 $('optMode').value = opts.mode;
-const syncMode = () => { $('optTrack').disabled = opts.mode !== 'single'; };
+const syncMode = () => { $('optTrack').disabled = !!CUPS[opts.mode]; };
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
 $('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optSound').value = sfx.muted ? 'off' : 'on';
 for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather']]) {
@@ -147,7 +147,8 @@ syncMode();
 // Settings popup (mode, weather, ghost, catch-up, sound, 2-player split); the button shows what's not default.
 function settingsSummary() {
   const parts = [];
-  if (opts.mode !== 'single') parts.push(CUPS[opts.mode]?.name);
+  if (opts.mode === 'trial') parts.push('Time trial');
+  else if (opts.mode !== 'single') parts.push(CUPS[opts.mode]?.name);
   if (opts.weather !== 'day') parts.push($('optWeather').selectedOptions[0].textContent.replace(/ \(.*\)/, ''));
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
@@ -192,8 +193,8 @@ function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;
   const b = $('startBtn');
   b.disabled = !models || n === 0 || !!game;
-  const what = CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : 'Start race';
-  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''} + ${4 - n} CPU)`;
+  const what = CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
+  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''}${opts.mode === 'trial' ? '' : ` + ${4 - n} CPU`})`;
 }
 room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);
@@ -211,7 +212,7 @@ function launch(gp) {
   game = new Game({
     container: $('game'), room, models, gp,
     onNext: (next) => { game = null; launch(next); },
-    options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off',
+    options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off',
       weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
     onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
   });

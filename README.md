@@ -4,7 +4,7 @@ A party kart racer for one big screen. Open the site on a computer connected to 
 
 Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflare's **free** Workers plan (no credit card).
 
-> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 6 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins) and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
+> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 8 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins) and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
 
 ## How to play
 
@@ -21,7 +21,7 @@ TV keys: `P` pause, `[` / `]` render scale (performance), `D` debug overlay (FPS
 
 * **Mode:**
   * Single race.
-  * **Grand Prix:** Classic Cup (Meadow GP, Sunset Dunes, Alpine Twist), Wild Cup (Autumn Woods, Volcano Ridge, Lagoon Coast), or Grand Tour (all six). Each race gives 10/7/5/3 points, and the cup standings show after every race. The winner is saved and listed on `/results`.
+  * **Grand Prix:** Classic Cup (Meadow GP, Sunset Dunes, Alpine Twist), Wild Cup (Autumn Woods, Volcano Ridge, Lagoon Coast), Street Cup (City Circuit, Snow Peak, Alpine Twist), or Grand Tour (all eight). **Time trial:** players only, no CPUs or items, against the record ghost. Each race gives 10/7/5/3 points, and the cup standings show after every race. The winner is saved and listed on `/results`.
 * **Track, laps, CPU level, items.**
 * **Weather:** Day, Sunset, Night (floodlights along the track), Rain (less grip), or Random.
 * **Ghost:** a see-through car drives the track's record lap. The record holder's lap is saved automatically when someone beats it, and `/results` shows it driving on a map.

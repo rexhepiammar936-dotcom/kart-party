@@ -7,14 +7,14 @@ import { makeKartModel, WHEEL_RADIUS } from './models.js';
 import { KART, RACE, GHOST_DT } from './tuning.js';
 import { Particles, SkidMarks } from './particles.js';
 import { ItemVisuals } from './item-visuals.js';
-import { ItemSystem, ITEM_DEFS } from './items.js';
+import { ItemSystem, ITEM_DEFS, ROLL_IDS } from './items.js';
 import { Sfx } from './audio.js';
 import { Atmosphere, WEATHER } from './atmosphere.js';
 import { TRACK_INFO, CUPS, pointsFor } from '../shared/results.js';
 
 /** One sound player for the whole page (browsers limit audio contexts). */
 export const sfx = new Sfx();
-const ITEM_SOUND = { mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
+const ITEM_SOUND = { turbo3: 'boost', turbo2: 'boost', turbo1: 'boost', snowball: 'shieldOn', mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
 import { BTN, PLAYER_COLORS , CAR_TYPES } from '../shared/config.js';
 import { layoutViewports } from './game-layout.js';
 export { layoutViewports };
@@ -23,8 +23,8 @@ const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
 const INTRO_SECONDS = 3.5;
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const smooth = (u) => u * u * (3 - 2 * u);
-const ROLL_ICONS = Object.keys(ITEM_DEFS);
-const EFFECT_LABEL = { star: '⭐ Star', spin: '💫 Spun out', oil: '🛢️ Slipping', mushroom: '🍄 Boost', shield: '🛡️ Shield', magnet: '🧲 Magnet' };
+const ROLL_ICONS = ROLL_IDS;
+const EFFECT_LABEL = { frozen: '❄️ Frozen', star: '⭐ Star', spin: '💫 Spun out', oil: '🛢️ Slipping', mushroom: '🍄 Boost', shield: '🛡️ Shield', magnet: '🧲 Magnet' };
 const CPU_COLORS = ['#f07e1f', '#a24be0', '#1fc4c4', '#e84aa6'];
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
 const fmtLap = (t) => (t == null || t < 0 ? '0:00.0' : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
@@ -126,10 +126,10 @@ export class Game {
     // (a rematch here, or the next race of a cup via this.gp.grid).
     const grid = this.lastOrder || this.gp?.grid || shuffle([0, 1, 2, 3]);
     this.race = new RaceLogic(this.track, {
-      grid,
+      grid, trial: this.opts.mode === 'trial',
       laps: this.opts.laps, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
       cars: this.room.players.map((p) => p?.car || 'balanced'), catchUp: !!this.opts.catchUp,
-      grip: WEATHER[this.opts.weather]?.grip || 1,
+      grip: (WEATHER[this.opts.weather]?.grip || 1) * (this.track.def.theme.grip || 1), // rain, snow
     });
     this.names = this.race.karts.map((k, i) => (k.human ? this.room.players[i].name : CPU_NAMES[i]));
     this.colors = this.race.karts.map((k, i) => (k.human ? this.room.players[i].color : CPU_COLORS[i]));
@@ -141,7 +141,8 @@ export class Game {
     this.hud.classList.remove('podium');
     this.itemVis?.dispose();
     this.itemVis = this.race.items ? new ItemVisuals(this.scene, this.race.items, { sparks: this.sparks, flames: this.flames, smoke: this.smoke }) : null;
-    this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i]));
+    this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i], k.human ? this.room.players[i]?.car : 'balanced'));
+    this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial: no CPU cars
     if (this.itemVis) for (const o of this.kartObjs) this.itemVis.decorate(o);
     this.atmo.addHeadlights(this.kartObjs);
     this.introT = this.introDur = INTRO_SECONDS; // camera fly-over before the countdown
@@ -159,9 +160,9 @@ export class Game {
     this.loadGhost();
   }
 
-  makeKartObj(color) {
+  makeKartObj(color, carType = 'balanced') {
     const root = new THREE.Group();
-    const body = makeKartModel(this.models, color);
+    const body = makeKartModel(this.models, color, carType || 'balanced');
     root.add(body);
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 6.6), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
@@ -380,7 +381,7 @@ export class Game {
           sfx.play(e.kind === 'oil' ? 'slip' : e.kind === 'banana' ? 'spin' : 'pop', vol);
           k.bump = 0; // the hit message below carries the vibration
           if (phone(e.slot)) this.room.event(e.slot, { hit: e.kind, haptic: e.kind === 'oil' ? [40, 30, 40] : [120, 40, 80] });
-          if (k.human) this.flashMsg(e.slot, e.kind === 'oil' ? 'Slipping!' : 'Spun out!');
+          if (k.human) this.flashMsg(e.slot, e.kind === 'oil' ? 'Slipping!' : e.kind === 'snowball' ? 'Frozen!' : 'Spun out!');
           if (e.by >= 0 && e.by !== e.slot && r.karts[e.by].human) this.flashMsg(e.by, `Hit ${this.names[e.slot]}!`);
           break;
         case 'block':
@@ -388,7 +389,7 @@ export class Game {
           if (phone(e.slot)) this.room.event(e.slot, { blk: e.by, haptic: 30 });
           if (k.human) this.flashMsg(e.slot, e.by === 'shield' ? 'Shield blocked it!' : 'Star protected you!');
           break;
-        case 'boom': sfx.play('explosion', 0.9); break;
+        case 'boom': sfx.play(e.kind === 'snow' ? 'pop' : 'explosion', 0.9); break;
         case 'coin': if (e.gained) sfx.play('coin', vol); break;
       }
     }
@@ -638,7 +639,7 @@ export class Game {
     g.clearRect(0, 0, m.size, m.size);
     g.drawImage(m.cv, 0, 0);
     const r = Math.max(3, m.size / 30);
-    for (const k of this.race.karts) {
+    for (const k of this.race.racers) {
       if (k === me) continue;
       g.fillStyle = this.colors[k.slot]; g.beginPath(); g.arc(m.px(k.x), m.pz(k.z), r, 0, 7); g.fill();
     }
@@ -793,7 +794,7 @@ export class Game {
     const timer = setTimeout(() => { this.room.removeEventListener('saved', onSaved); status.textContent = 'Results not saved (no answer from the server).'; status.classList.add('err'); }, 8000);
     this.room.addEventListener('saved', onSaved);
     this.room.sendResults({
-      track: this.opts.track, laps: this.race.laps, difficulty: this.opts.difficulty, items: this.opts.items !== false, cup,
+      track: this.opts.track, laps: this.race.laps, difficulty: this.race.trial ? 'trial' : this.opts.difficulty, items: !!this.race.items, cup,
       results: this.race.results().map((x) => ({ slot: x.slot, position: x.position, finished: !!x.finished, time: x.finished ? x.time : null, bestLap: x.bestLap })),
       ghost: this.fastestGhost(),
     });

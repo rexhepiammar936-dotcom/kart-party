@@ -172,6 +172,10 @@ export class Atmosphere {
     }
     if (fx === 'lava' && isl) this.lava = true;
     if (fx === 'leaves') this.leaves = true;
+    if (fx === 'snow') this.snowing = true;
+    // City at night: the windows light up
+    const city = this.trackRoot.getObjectByName('city');
+    if (city && this.night) city.userData.windowMat.emissiveIntensity = 1.1;
   }
 
   /** Per frame. cams = the active cameras; particles = {flames, sparks, smoke}. */
@@ -210,6 +214,16 @@ export class Atmosphere {
         const x = cam.position.x + (Math.random() - 0.5) * 50, z = cam.position.z + (Math.random() - 0.5) * 50;
         tmpC.setHSL(0.04 + Math.random() * 0.08, 0.85, 0.45 + Math.random() * 0.15);
         particles.smoke.emit(x, cam.position.y + 8 + Math.random() * 6, z, (Math.random() - 0.5) * 2 + 1, -1.2, (Math.random() - 0.5) * 2, 6, tmpC, 0.15, 0.35, 0);
+      }
+    }
+    if (this.snowing && particles) {
+      for (const cam of cams) {
+        for (let n = 0; n < 3; n++) {
+          if (Math.random() > dt * 40) continue;
+          const x = cam.position.x + (Math.random() - 0.5) * 60, z = cam.position.z + (Math.random() - 0.5) * 60;
+          tmpC.setRGB(1, 1, 1);
+          particles.smoke.emit(x, cam.position.y + 6 + Math.random() * 10, z, (Math.random() - 0.5) * 1.5, -2.2, (Math.random() - 0.5) * 1.5, 7, tmpC, 0, 0.28, 0);
+        }
       }
     }
     if (this.rain && cams.length) {

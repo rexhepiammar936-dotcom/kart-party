@@ -408,7 +408,51 @@ export function buildTrackScene(track, models) {
     });
   }
   root.add(...trees);
+  if (theme.fx === 'city') root.add(buildCity(track, W, rnd, x0, x1, z0, z1));
   root.userData = { island, lamps, lampPosts, groundY: GROUND_Y };
 
   return root;
+}
+
+/**
+ * City blocks: instanced boxes (buildings) with a window texture, kept clear of the track.
+ * One draw call. At night the windows glow (the material's emissive map).
+ */
+function buildCity(track, W, rnd, x0, x1, z0, z1) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#9aa3ae'; g.fillRect(0, 0, 64, 128);
+  for (let y = 6; y < 128; y += 14) for (let x = 5; x < 64; x += 14) {
+    g.fillStyle = Math.random() < 0.45 ? '#ffe7a8' : '#2d3a4c';
+    g.fillRect(x, y, 9, 9);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  const emit = new THREE.CanvasTexture(c); emit.wrapS = emit.wrapT = THREE.RepeatWrapping; emit.repeat.set(2, 4);
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, emissive: 0xffd890, emissiveMap: emit, emissiveIntensity: 0.15 });
+  const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const list = [];
+  let tries = 0;
+  while (list.length < 140 && tries++ < 6000) {
+    const x = x0 - 120 + rnd() * (x1 - x0 + 240), z = z0 - 120 + rnd() * (z1 - z0 + 240);
+    const nn = track.nearest(x, z);
+    const w = 10 + rnd() * 16, d = 10 + rnd() * 16;
+    if (Math.abs(nn.lat) < W + 14 + Math.max(w, d) / 2) continue;
+    const h = 12 + rnd() * rnd() * 70;
+    list.push([x, z, w, d, h, rnd() * 0.4]);
+  }
+  const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  const col = new THREE.Color();
+  list.forEach(([x, z, w, d, h, ry], i) => {
+    m.compose(v.set(x, -0.4, z), q.setFromEuler(e.set(0, ry, 0)), s.set(w, h, d));
+    mesh.setMatrixAt(i, m);
+    col.setHSL(0.58 + rnd() * 0.1, 0.08 + rnd() * 0.1, 0.55 + rnd() * 0.25);
+    mesh.setColorAt(i, col);
+  });
+  mesh.name = 'city';
+  mesh.userData.windowMat = mat;
+  return mesh;
 }

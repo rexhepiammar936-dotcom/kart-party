@@ -1,8 +1,8 @@
 // Race settings of a room (the TV lobby's options). The TV reports them to its room; the admin page can
 // change them per room. Shared by the TV, the Worker and the admin page so all three agree on what is valid.
 export const GAME_OPTS = {
-  mode: { label: 'Mode', values: { single: 'Single race', classic: 'Classic Cup', wild: 'Wild Cup', tour: 'Grand Tour' } },
-  track: { label: 'Track', values: { meadow: 'Meadow GP', dunes: 'Sunset Dunes', alpine: 'Alpine Twist', woods: 'Autumn Woods', volcano: 'Volcano Ridge', lagoon: 'Lagoon Coast' } },
+  mode: { label: 'Mode', values: { single: 'Single race', trial: 'Time trial', classic: 'Classic Cup', wild: 'Wild Cup', street: 'Street Cup', tour: 'Grand Tour' } },
+  track: { label: 'Track', values: { meadow: 'Meadow GP', dunes: 'Sunset Dunes', alpine: 'Alpine Twist', woods: 'Autumn Woods', volcano: 'Volcano Ridge', lagoon: 'Lagoon Coast', city: 'City Circuit', snow: 'Snow Peak' } },
   laps: { label: 'Laps', values: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, number: true },
   difficulty: { label: 'CPU', values: { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' } },
   items: { label: 'Items', values: { on: 'On', off: 'Off' } },
