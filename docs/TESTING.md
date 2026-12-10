@@ -160,6 +160,14 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Sounds and engine hum | **needs manual test by me** (headless Chrome has no speakers): countdown, GO, finish, item pickups, boosts, hits, explosions, engines |
 | FPS with night headlights (4 spotlights) and rain on the real TV computer | **needs manual test by me** (press `D`) |
 
+## Harder CPUs
+
+| Test | Status |
+|---|---|
+| Each level is faster than the one below (easy < normal < hard < expert) | tested (unit test) |
+| All four levels finish 3 laps on all six tracks; respawns ≤ 1 (from item hits) | tested (headless races; Meadow winner: easy 104 s, normal 83 s, hard 69 s, expert 64 s; hard used to be 86 s) |
+| How beatable Hard and Expert feel with real players | **needs manual test by me** |
+
 ## Later phases
 
 | Test | Status |

@@ -23,13 +23,26 @@ export class CpuDriver {
     const k = this.kart;
     const p = this.prof;
 
-    // Wander the racing line a little so CPUs don't drive like trains.
-    this.lineTimer -= dt;
-    if (this.lineTimer <= 0) {
-      this.lineTimer = 1.5 + this.rng() * 2.5;
-      this.lineGoal = (this.rng() * 2 - 1) * (TRACK.roadHalf - 2.5) * 0.6 + (this.rng() * 2 - 1) * p.lineNoise;
+    if (p.racingLine) {
+      // Racing line: stay wide before a corner, cut to the inside at the apex, run wide on the exit.
+      // (+ curvature = turning left; + lat = right of the centre line, so the inside of a left turn is -lat.)
+      const W = TRACK.roadHalf - 2.2;
+      let kNear = 0, kFar = 0;
+      for (let d = 0; d <= 14; d += 2) kNear += track.k[track.idx(k.s + d)] / 8;
+      for (let d = 22; d <= 60; d += 4) kFar += track.k[track.idx(k.s + d)] / 10;
+      const apex = -Math.sign(kNear) * Math.min(1, Math.abs(kNear) * 60);   // inside while in the bend
+      const setup = Math.sign(kFar) * Math.min(1, Math.abs(kFar) * 45) * (1 - Math.min(1, Math.abs(kNear) * 60)); // outside before it
+      this.lineGoal = (apex + setup) * W + (this.rng() * 2 - 1) * p.lineNoise * 0.2;
+      this.line += (this.lineGoal - this.line) * Math.min(1, dt * 1.6);
+    } else {
+      // Wander the racing line a little so CPUs don't drive like trains.
+      this.lineTimer -= dt;
+      if (this.lineTimer <= 0) {
+        this.lineTimer = 1.5 + this.rng() * 2.5;
+        this.lineGoal = (this.rng() * 2 - 1) * (TRACK.roadHalf - 2.5) * 0.6 + (this.rng() * 2 - 1) * p.lineNoise;
+      }
+      this.line += (this.lineGoal - this.line) * Math.min(1, dt * 0.8);
     }
-    this.line += (this.lineGoal - this.line) * Math.min(1, dt * 0.8);
 
     // Rough avoidance: a kart just ahead and in our lane pushes our line sideways.
     let dodgeGoal = 0;
@@ -58,8 +71,9 @@ export class CpuDriver {
     for (let d = 8; d <= 10 + Math.abs(k.speed) * 1.4; d += 3) kMax = Math.max(kMax, Math.abs(track.k[track.idx(k.s + d)]));
     const safe = Math.sqrt(p.cornerGrip / Math.max(kMax, 1e-4));
     let band = 1;
-    if (leadGap > AI.rubberBand.distance) band = AI.rubberBand.slowMul;
-    else if (leadGap < -AI.rubberBand.distance) band = AI.rubberBand.fastMul;
+    const rb = p.rubberBand || AI.rubberBand;
+    if (leadGap > rb.distance) band = rb.slowMul;
+    else if (leadGap < -rb.distance) band = rb.fastMul;
     k.speedMul = p.speedMul * band;
     const target = Math.min(KART.maxSpeed * k.speedMul, safe);
 

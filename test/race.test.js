@@ -24,7 +24,7 @@ for (const [id, def] of Object.entries(TRACKS)) {
   });
 }
 
-for (const difficulty of ['easy', 'normal', 'hard']) {
+for (const difficulty of ['easy', 'normal', 'hard', 'expert']) {
   test(`4 CPU karts finish a 3-lap race on ${difficulty} without getting stuck`, () => {
     const race = new RaceLogic(track, { laps: 3, difficulty, humans: new Set(), rng: seeded() });
     let respawns = 0;
@@ -41,8 +41,8 @@ for (const difficulty of ['easy', 'normal', 'hard']) {
 
 test('harder CPUs are faster', () => {
   const avg = (d) => { const r = new RaceLogic(track, { laps: 2, difficulty: d, humans: new Set(), rng: seeded() }); run(r); return r.results().reduce((a, x) => a + x.time, 0) / 4; };
-  const e = avg('easy'), n = avg('normal'), h = avg('hard');
-  assert.ok(e > n && n > h, `${e} ${n} ${h}`);
+  const e = avg('easy'), n = avg('normal'), h = avg('hard'), x = avg('expert');
+  assert.ok(e > n && n > h && h > x, `${e} ${n} ${h} ${x}`);
 });
 
 test('a human kart is driven by its inputs; a disconnected human is driven by the CPU', () => {

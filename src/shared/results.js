@@ -21,7 +21,7 @@ export const TRACK_INFO = {
 };
 export const MAX_AVG_SPEED = 56;  // m/s over a whole lap; a car's boosted top speed is ~51 m/s (with 10 coins)
 export const MAX_LAPS = 9;
-export const DIFFICULTIES = ['easy', 'normal', 'hard'];
+export const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
 export const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);

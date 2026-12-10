@@ -60,9 +60,14 @@ export const KART = {
 };
 
 export const AI = {
-  easy: { speedMul: 0.86, lineNoise: 2.6, reaction: 0.28, cornerGrip: 13, drifts: false },
-  normal: { speedMul: 0.94, lineNoise: 1.4, reaction: 0.16, cornerGrip: 16, drifts: false },
-  hard: { speedMul: 1.0, lineNoise: 0.6, reaction: 0.08, cornerGrip: 19, drifts: true },
+  // cornerGrip = how hard CPUs dare to corner (higher = less braking; ~60 = flat out, the car's limit).
+  easy: { speedMul: 0.86, lineNoise: 2.6, reaction: 0.28, cornerGrip: 15, drifts: false },
+  normal: { speedMul: 0.95, lineNoise: 1.2, reaction: 0.14, cornerGrip: 24, drifts: false },
+  hard: { speedMul: 1.0, lineNoise: 0.5, reaction: 0.07, cornerGrip: 34, drifts: true, racingLine: true,
+    rubberBand: { distance: 70, slowMul: 0.97, fastMul: 1.07 } },
+  // Expert: racing line, flat out, drifts for mini-turbos, a little faster than a player's car, never waits.
+  expert: { speedMul: 1.03, lineNoise: 0.2, reaction: 0.05, cornerGrip: 60, drifts: true, racingLine: true,
+    rubberBand: { distance: 70, slowMul: 1, fastMul: 1.08 } },
   rubberBand: { distance: 70, slowMul: 0.93, fastMul: 1.07 }, // mild
   stuckTime: 2.5,         // respawn when slower than 2 m/s for this long while racing
   wrongWayTime: 3,
