@@ -194,7 +194,7 @@ function updateStart() {
   const b = $('startBtn');
   b.disabled = !models || n === 0 || !!game;
   const what = CUPS[opts.mode] ? `Start ${CUPS[opts.mode].name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
-  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''}${opts.mode === 'trial' ? '' : ` + ${4 - n} CPU`})`;
+  b.textContent = !models ? 'Loading…' : n === 0 ? 'Waiting for players…' : `${what} (${n} player${n > 1 ? 's' : ''}${opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` + ${4 - n} CPU`})`;
 }
 room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);

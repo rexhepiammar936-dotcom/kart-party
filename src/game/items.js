@@ -225,7 +225,7 @@ export class ItemSystem {
       b.respawnT = ITEMS.boxRespawn;
       const gets = !who.item && who.itemRollT <= 0 && !who.finished;
       if (gets) {
-        who.pendingItem = rollItem(who.position || 4, this.karts.length, this.rng, who.lastItem);
+        who.pendingItem = rollItem(who.position || 4, this.karts.filter((o) => !o.out).length, this.rng, who.lastItem);
         who.itemRollT = ITEMS.rollTime;
       }
       this.events.push({ t: 'box', box: b.id, slot: who.slot, gets });

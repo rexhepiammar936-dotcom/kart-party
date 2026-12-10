@@ -143,7 +143,7 @@ export class Game {
     this.itemVis?.dispose();
     this.itemVis = this.race.items ? new ItemVisuals(this.scene, this.race.items, { sparks: this.sparks, flames: this.flames, smoke: this.smoke }) : null;
     this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i], k.human ? this.room.players[i]?.car : 'balanced'));
-    this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial: no CPU cars
+    this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial / CPUs off: no CPU cars
     if (this.itemVis) for (const o of this.kartObjs) this.itemVis.decorate(o);
     this.atmo.addHeadlights(this.kartObjs);
     this.introT = this.introDur = INTRO_SECONDS; // camera fly-over before the countdown
@@ -875,7 +875,7 @@ export class Game {
     const last = gp.index === cup.tracks.length - 1;
     const rows = res.map((x) => `<tr data-slot="${x.slot}"><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
       <td>${x.finished ? fmtTime(x.time) : '—'}</td><td>${fmtTime(x.bestLap)}</td><td class="pts">+${pointsFor(x.position)}</td></tr>`).join('');
-    const standing = [0, 1, 2, 3].sort((a, b) => gp.points[b] - gp.points[a] || a - b);
+    const standing = [0, 1, 2, 3].filter((slot) => !this.race.karts[slot].out).sort((a, b) => gp.points[b] - gp.points[a] || a - b);
     const srows = standing.map((slot, i) => `<tr class="${last && i === 0 ? 'winner' : ''}"><td>${last ? ['🏆', '🥈', '🥉', '4th'][i] : ordinal(i + 1)}</td>
       <td><i style="background:${this.colors[slot]}"></i>${this.names[slot]}${this.race.karts[slot].human ? '' : ' <em>CPU</em>'}</td>
       <td class="pts">${gp.points[slot]}</td><td class="muted">${gp.points[slot] - before[slot] ? `+${gp.points[slot] - before[slot]}` : ''}</td></tr>`).join('');

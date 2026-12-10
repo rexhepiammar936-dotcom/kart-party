@@ -46,9 +46,11 @@ export class RaceLogic {
     let order = Array.isArray(opts.grid) && opts.grid.length === 4 && new Set(opts.grid).size === 4
       ? opts.grid.map((s) => this.karts[s])
       : [...this.karts].sort((a, b) => (b.human - a.human) || a.slot - b.slot);
-    // Time trial: only the players race. The CPU karts are taken out (not simulated, not shown).
+    // Time trial, or CPUs turned off ('off' difficulty): only the players race. The CPU karts are
+    // taken out (not simulated, not shown). With CPUs off the items stay on.
     this.trial = !!opts.trial;
-    if (this.trial) {
+    this.noCpu = this.trial || this.difficulty === 'off';
+    if (this.noCpu) {
       for (const k of this.karts) if (!k.human) { k.out = true; k.place(track, 0, 0); k.x = k.z = 1e6; }
       order = order.filter((k) => !k.out);
     }
@@ -187,7 +189,7 @@ export class RaceLogic {
     this.events.push({ type: 'respawn', slot: k.slot });
   }
 
-  /** The karts taking part (all four, or only the players in a time trial). */
+  /** The karts taking part (all four, or only the players in a time trial / with CPUs off). */
   get racers() { return this._racers || (this._racers = this.karts.filter((k) => !k.out)); }
 
   rank() {

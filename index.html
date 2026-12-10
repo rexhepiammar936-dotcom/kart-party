@@ -31,7 +31,7 @@
       <button id="startBtn" class="btn start" disabled>Loading…</button>
       <label class="opt">Track <select id="optTrack"><option value="meadow">Meadow GP</option><option value="dunes">Sunset Dunes</option><option value="alpine">Alpine Twist</option><option value="woods">Autumn Woods</option><option value="volcano">Volcano Ridge</option><option value="lagoon">Lagoon Coast</option><option value="city">City Circuit</option><option value="snow">Snow Peak (icy)</option></select></label>
       <label class="opt">Laps <select id="optLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
-      <label class="opt">CPU <select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
+      <label class="opt">CPU <select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="off">Off (players only)</option></select></label>
       <label class="opt">Items <select id="optItems"><option value="on">On</option><option value="off">Off</option></select></label>
       <button id="settingsBtn" class="btn ghost settings-btn" aria-expanded="false" aria-controls="settingsPanel">⚙ Settings <small id="settingsSum"></small></button>
       <div id="settingsPanel" class="settings-panel" hidden>
@@ -44,7 +44,7 @@
         <label class="opt">2 players <select id="optSplit"><option value="side">Side by side</option><option value="stacked">Stacked</option></select></label>
         <button id="settingsClose" class="btn">Done</button>
       </div>
-      <span class="hint">1–4 players; CPU racers fill the empty spots. <kbd>D</kbd> debug. <a href="/results" target="_blank" class="res-link">🏆 Results &amp; records</a></span>
+      <span class="hint">1–4 players; CPU racers fill the empty spots (set CPU to Off to race only each other). <kbd>D</kbd> debug. <a href="/results" target="_blank" class="res-link">🏆 Results &amp; records</a></span>
     </footer>
 
     <div id="game" class="game" hidden></div>

@@ -4,7 +4,7 @@ export const GAME_OPTS = {
   mode: { label: 'Mode', values: { single: 'Single race', trial: 'Time trial', classic: 'Classic Cup', wild: 'Wild Cup', street: 'Street Cup', tour: 'Grand Tour' } },
   track: { label: 'Track', values: { meadow: 'Meadow GP', dunes: 'Sunset Dunes', alpine: 'Alpine Twist', woods: 'Autumn Woods', volcano: 'Volcano Ridge', lagoon: 'Lagoon Coast', city: 'City Circuit', snow: 'Snow Peak' } },
   laps: { label: 'Laps', values: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, number: true },
-  difficulty: { label: 'CPU', values: { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' } },
+  difficulty: { label: 'CPU', values: { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert', off: 'Off (players only)' } },
   items: { label: 'Items', values: { on: 'On', off: 'Off' } },
   weather: { label: 'Weather', values: { day: 'Day', sunset: 'Sunset', night: 'Night', rain: 'Rain', random: 'Random' } },
   ghost: { label: 'Ghost', values: { on: 'On', off: 'Off' } },

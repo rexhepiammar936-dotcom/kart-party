@@ -92,3 +92,14 @@ test('time trial: only the players race; CPU cars are out of the race, items off
   assert.deepEqual(race.results().map((x) => x.slot).sort(), [0, 2]);
   assert.ok(race.order.every((k) => k.human));
 });
+
+test('CPUs off: only the players race, items stay on, item odds use the real field size', () => {
+  const race = new RaceLogic(track, { laps: 1, humans: new Set([1, 3]), difficulty: 'off', rng: seeded() });
+  assert.deepEqual(race.racers.map((k) => k.slot), [1, 3]);
+  assert.ok(race.items, 'items still on');
+  const inp = { steer: 0, accel: true, brake: false, drift: false };
+  for (let t = 0; t < 10; t += 1 / 120) race.update(1 / 120, () => inp);
+  assert.ok(race.karts[0].out && race.karts[0].x === 1e6 && race.karts[2].out, 'CPU karts not simulated');
+  assert.deepEqual(race.results().map((x) => x.slot).sort(), [1, 3]);
+  assert.deepEqual(race.order.map((k) => k.position).sort(), [1, 2]);
+});

@@ -40,7 +40,7 @@ function render(d) {
     <ol>${c.entries.map((e) => `<li class="${e.place === 1 ? 'top' : ''}">${e.place === 1 ? '🏆' : e.place === 2 ? '🥈' : e.place === 3 ? '🥉' : '4.'} ${dot(e.color)}${esc(e.name)}${e.human ? '' : ' <em>CPU</em>'} <b>${e.points} pts</b></li>`).join('')}</ol></article>`).join('');
   $('recent').innerHTML = d.recent.length ? d.recent.map((r) => `
     <article class="race">
-      <h3>${esc(TRACK_INFO[r.track]?.name || r.track)} <small>${r.laps} lap${r.laps === 1 ? '' : 's'} · ${esc(r.difficulty)} CPUs${r.items ? '' : ' · no items'} · ${when(r.ts)}</small></h3>
+      <h3>${esc(TRACK_INFO[r.track]?.name || r.track)} <small>${r.laps} lap${r.laps === 1 ? '' : 's'} · ${r.difficulty === 'off' ? 'no CPUs' : r.difficulty === 'trial' ? 'time trial' : esc(r.difficulty) + ' CPUs'}${r.items ? '' : ' · no items'} · ${when(r.ts)}</small></h3>
       <table><tr><th></th><th>Driver</th><th>Time</th><th>Best lap</th></tr>
       ${r.entries.map((e) => `<tr class="${e.human ? '' : 'cpu'}"><td>${e.finished ? e.position : '–'}</td><td>${dot(e.color)}${esc(e.name)}${e.human ? '' : ' <em>CPU</em>'}</td>
         <td>${e.finished ? fmtTime(e.time_ms / 1000) : 'DNF'}</td><td>${e.best_lap_ms != null ? fmtTime(e.best_lap_ms / 1000) : '—'}</td></tr>`).join('')}

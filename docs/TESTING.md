@@ -204,3 +204,10 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | City at night: tower windows and glow strips light up, and switch back for the next day race | tested (screenshots; materials restored in `dispose`) |
 | New podium: stage with spotlights, turntable for the winner, trophy, big screen with the winner's name, confetti and fireworks, framed beside the results card | tested (browser screenshot, no console errors) |
 | Frame rate on City Circuit with 4 players on a real TV computer | needs manual test by you |
+
+## CPUs off
+
+| Item | Status |
+|---|---|
+| Lobby CPU setting "Off (players only)": only the players race, CPU cars are gone, items stay on, places count only players | tested (unit test; browser race with 2 simulated phones: 2 karts, items on, no errors) |
+| Also in the admin room settings; cup standings list only the players; results page shows "no CPUs" | tested (shared option list; code check) |
