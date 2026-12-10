@@ -195,6 +195,16 @@ export class Game {
         time: el.querySelector('.vp-time b'), best: el.querySelector('.vp-time span'), map: el.querySelector('.vp-map'),
       };
     });
+    // One shared minimap where the views meet (2 and 4 players), with the race order next to it.
+    this.sharedMap?.el.remove();
+    this.sharedMap = null;
+    if (this.humans.length === 2 || this.humans.length === 4) {
+      const el = document.createElement('div');
+      el.className = 'shared-map';
+      el.innerHTML = '<ol class="mm-order"></ol><canvas></canvas>';
+      this.hud.appendChild(el);
+      this.sharedMap = { el, cv: el.querySelector('canvas'), list: el.querySelector('ol'), base: null };
+    }
     this.spareEl = null;
     if (this.humans.length === 3) {
       this.spareEl = document.createElement('div');
@@ -215,11 +225,31 @@ export class Game {
       this.cameras[i].updateProjectionMatrix();
       const el = this.vpEls[i].el;
       Object.assign(el.style, { left: v[0] + 'px', top: v[1] + 'px', width: v[2] + 'px', height: v[3] + 'px', fontSize: Math.max(11, v[3] / 22) + 'px' });
-      // Small minimap per player: the track outline is drawn once into an offscreen canvas.
-      const size = Math.round(Math.min(v[3] * 0.3, v[2] * 0.26));
-      this.vpEls[i].mapBase = this.trackOutline(size, size * 0.06);
-      this.vpEls[i].map.width = this.vpEls[i].map.height = size;
+      // HUD on the outer side of each view (left views: left, right views: right), like a console split screen.
+      const right = this.humans.length > 1 && v[0] + v[2] / 2 > W / 2;
+      el.classList.toggle('R', right); el.classList.toggle('L', !right);
+      // Own minimap only when there is no shared one (1 player, or 3 players who have the big one).
+      if (!this.sharedMap && this.humans.length === 1) {
+        const size = Math.round(Math.min(v[3] * 0.3, v[2] * 0.26));
+        this.vpEls[i].mapBase = this.trackOutline(size, size * 0.06);
+        this.vpEls[i].map.width = this.vpEls[i].map.height = size;
+      } else {
+        this.vpEls[i].mapBase = null;
+        this.vpEls[i].map.width = this.vpEls[i].map.height = 0;
+      }
     });
+    if (this.sharedMap) {
+      const m = this.sharedMap;
+      const stacked = this.humans.length === 2 && this.opts.stacked;
+      const size = Math.round(Math.min(W, H) * (this.humans.length === 4 ? 0.24 : 0.26));
+      m.base = this.trackOutline(size, size * 0.07);
+      m.cv.width = m.cv.height = size;
+      m.el.classList.toggle('edge', stacked);
+      Object.assign(m.el.style, stacked
+        ? { left: 'auto', right: '0.6rem', top: H / 2 + 'px' }
+        : { left: W / 2 + 'px', right: 'auto', top: H / 2 + 'px' });
+      m.el.style.fontSize = Math.max(11, size / 14) + 'px';
+    }
     if (this.spareEl && this.layout.spare) {
       const s = this.layout.spare;
       Object.assign(this.spareEl.style, { left: s[0] + 'px', top: s[1] + 'px', width: s[2] + 'px', height: s[3] + 'px', fontSize: Math.max(11, s[3] / 22) + 'px' });
@@ -447,6 +477,7 @@ export class Game {
     });
     this.renderer.setScissorTest(false);
     if (this.spareEl) this.drawMinimap();
+    if (this.sharedMap) this.drawSharedMap();
     // Engine hum for each player's car (quieter with more players so the total stays the same).
     const live = !this.paused && !this.results;
     this.humans.forEach((slot, i) => {
@@ -533,7 +564,8 @@ export class Game {
     const h = this.vpEls[i];
     const r = this.race;
     h.pos.innerHTML = `${k.position}<small>${ordinal(k.position).slice(-2)}</small>`;
-    h.lap.textContent = k.finished ? 'Finished!' : `Lap ${r.displayLap(k)}/${r.laps}`;
+    const lapHtml = k.finished ? 'Finished!' : `<small>LAP</small> ${r.displayLap(k)}/${r.laps}`;
+    if (h.cache.lap !== lapHtml) { h.lap.innerHTML = lapHtml; h.cache.lap = lapHtml; }
     h.speed.textContent = `${Math.round(Math.abs(k.speed) * 3.6)} km/h`;
     h.warn.textContent = k.wrongWay && !k.finished ? 'WRONG WAY' : '';
     h.el.classList.toggle('cpu', k.human && k.cpuControl && !k.finished);
@@ -607,6 +639,24 @@ export class Game {
     if (this.ghost?.visible) { g.fillStyle = '#ffffffaa'; g.beginPath(); g.arc(m.px(this.ghost.x), m.pz(this.ghost.z), r * 0.8, 0, 7); g.fill(); }
     g.fillStyle = this.colors[me.slot]; g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, r / 2);
     g.beginPath(); g.arc(m.px(me.x), m.pz(me.z), r * 1.5, 0, 7); g.fill(); g.stroke();
+  }
+
+  /** Shared minimap: every car as a dot (players with a white ring), plus the race order as a column of dots. */
+  drawSharedMap() {
+    const m = this.sharedMap, b = m.base;
+    if (!b) return;
+    const g = m.cv.getContext('2d');
+    g.clearRect(0, 0, b.size, b.size);
+    g.drawImage(b.cv, 0, 0);
+    const r = Math.max(4, b.size / 26);
+    if (this.ghost?.visible) { g.fillStyle = '#ffffffaa'; g.beginPath(); g.arc(b.px(this.ghost.x), b.pz(this.ghost.z), r * 0.8, 0, 7); g.fill(); }
+    for (const k of [...this.race.order].reverse()) {
+      g.fillStyle = this.colors[k.slot];
+      g.beginPath(); g.arc(b.px(k.x), b.pz(k.z), k.human ? r * 1.3 : r, 0, 7); g.fill();
+      if (k.human) { g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, r / 2.5); g.stroke(); }
+    }
+    const html = this.race.order.map((k) => `<li class="${k.human ? 'h' : ''}"><i style="background:${this.colors[k.slot]}">${k.position}</i></li>`).join('');
+    if (m.list._h !== html) { m.list.innerHTML = html; m.list._h = html; }
   }
 
   drawMinimapBase() {

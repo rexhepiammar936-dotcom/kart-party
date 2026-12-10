@@ -162,3 +162,33 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .hud-root.podium .vp, .hud-root.podium .spare { display: none; }
 .hud-root.podium .hud-center.results { left: auto; right: 3%; transform: translate(0, -50%); }
 .hud-root.podium.dim { }
+
+/* ---- split-screen HUD v2: everything on the outer side of each view ---- */
+.vp.L .vp-item, .vp.R .vp-item { top: 0.6em; }
+.vp.L .vp-item { left: 0.7em; right: auto; } .vp.R .vp-item { right: 0.7em; left: auto; }
+.vp.L .vp-name, .vp.R .vp-name { top: 0.7em; }
+.vp.L .vp-name { left: 5.4em; right: auto; } .vp.R .vp-name { right: 5.4em; left: auto; flex-direction: row-reverse; padding: 0.15em 0.3em 0.15em 0.6em; }
+.vp.L .vp-time, .vp.R .vp-time { top: 2.6em; text-align: left; }
+.vp.L .vp-time { left: 5.6em; right: auto; } .vp.R .vp-time { right: 5.6em; left: auto; text-align: right; }
+.vp.L .vp-time b, .vp.R .vp-time b { display: inline; font-size: 1.1em; margin-right: 0.4em; }
+.vp.R .vp-time b { margin: 0 0 0 0.4em; float: right; }
+.vp.L .vp-fx, .vp.R .vp-fx { top: 6.4em; }
+.vp.L .vp-fx { left: 0.7em; right: auto; } .vp.R .vp-fx { right: 0.7em; left: auto; }
+.vp.L .vp-pos, .vp.R .vp-pos { top: auto; bottom: 0.62em; }
+.vp.L .vp-pos { left: 0.25em; right: auto; } .vp.R .vp-pos { right: 0.25em; left: auto; }
+.vp.L .vp-coins, .vp.R .vp-coins, .vp.L .vp-lap, .vp.R .vp-lap { top: auto; bottom: 0.45em; font-size: 1.15em; }
+.vp.L .vp-coins { left: 0.9em; right: auto; } .vp.R .vp-coins { right: 4.6em; left: auto; }
+.vp.L .vp-lap { left: 4.2em; right: auto; } .vp.R .vp-lap { right: 0.9em; left: auto; }
+.vp.L .vp-speed { left: auto; right: 0.9em; } .vp.R .vp-speed { right: auto; left: 0.9em; }
+.vp.L .vp-map { right: 0.6em; top: 0.6em; }
+.vp-lap { font-style: italic; font-weight: 900; }
+.shared-map { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 0.4em; z-index: 2; pointer-events: none; }
+.shared-map.edge { transform: translate(0, -50%); }
+.shared-map canvas { filter: drop-shadow(0 0.15em 0.3em #000a); }
+.mm-order { list-style: none; margin: 0; padding: 0.3em; display: flex; flex-direction: column; gap: 0.3em; background: #0007; border-radius: 1em; }
+.mm-order i { display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; font-style: normal; font-weight: 900; font-size: 0.95em; color: #fff; text-shadow: 0 1px 2px #000; box-shadow: 0 0 0 0.12em #0006; }
+.mm-order li.h i { box-shadow: 0 0 0 0.15em #fff; }
+.vp-lap small { font-size: 0.6em; font-style: normal; opacity: 0.85; margin-right: 0.15em; }
+.vp.L .vp-speed, .vp.R .vp-speed { bottom: 0.4em; font-size: 1.15em; opacity: 0.9; }
+.vp.L .vp-speed { left: 8.2em; right: auto; } .vp.R .vp-speed { right: 8.2em; left: auto; }
+.vp.L .vp-drift, .vp.R .vp-drift { bottom: 3.3em; }
