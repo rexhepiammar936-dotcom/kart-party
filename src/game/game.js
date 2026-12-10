@@ -474,6 +474,7 @@ export class Game {
       const y = H - v[1] - v[3];
       for (const p of this.pointSystems) p.setViewportHeight(v[3] * this.renderer.getPixelRatio());
       this.atmo.setViewportHeight(v[3] * this.renderer.getPixelRatio());
+      this.atmo.lightFor(cam.position);
       this.itemVis?.setViewportHeight(v[3] * this.renderer.getPixelRatio());
       this.renderer.setViewport(v[0], y, v[2], v[3]);
       this.renderer.setScissor(v[0], y, v[2], v[3]);

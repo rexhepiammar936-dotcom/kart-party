@@ -155,7 +155,7 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Minimap + lap time + best lap in every view | tested (screenshots) |
 | Intro fly-over before the countdown (race clock waits), title with track, cup race and weather | tested (screenshots) |
 | Podium with the top three after a race, confetti, results card on the right | tested (screenshots) |
-| Night (lamp glows, light pools, headlights), Sunset, Rain (streaks, less grip) | tested (screenshots); rain grip uses the same grip code as the car types (unit tested) |
+| Night (floodlight poles every ~38 m with real spotlights on the poles nearest each view, beams, glowing heads; no car lights), Sunset, Rain (streaks, less grip) | tested (screenshots); rain grip uses the same grip code as the car types (unit tested) |
 | Track details: falling leaves (Autumn Woods), lava bubbles (Volcano Ridge), sailing boats (Lagoon Coast) | built and running without errors; tiny on screen in headless Chrome, so **look at them on the real TV** |
 | Sounds and engine hum | **needs manual test by me** (headless Chrome has no speakers): countdown, GO, finish, item pickups, boosts, hits, explosions, engines |
 | FPS with night headlights (4 spotlights) and rain on the real TV computer | **needs manual test by me** (press `D`) |

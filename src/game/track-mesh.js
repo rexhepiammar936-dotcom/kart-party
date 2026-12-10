@@ -376,7 +376,8 @@ export function buildTrackScene(track, models) {
     posts.push(M(p.x, p.y, p.z, facing(p, side) + Math.PI, 6));
     lamps.push({ s: s + 20, side, x: p.x, y: p.y, z: p.z });
   }
-  root.add(instanced(models.lightPostLarge, posts));
+  const lampPosts = instanced(models.lightPostLarge, posts);
+  root.add(lampPosts);
 
   // Trees: random spots well away from the track.
   let seed = 7;
@@ -407,7 +408,7 @@ export function buildTrackScene(track, models) {
     });
   }
   root.add(...trees);
-  root.userData = { island, lamps, groundY: GROUND_Y };
+  root.userData = { island, lamps, lampPosts, groundY: GROUND_Y };
 
   return root;
 }

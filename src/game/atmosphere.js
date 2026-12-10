@@ -1,14 +1,17 @@
 // Weather and track details on the TV. Visual only, except rain, which also lowers grip a little (see
 // WEATHER.rain.grip, applied by the race through RaceLogic opts.grip).
-//   * Weather (lobby option): day, sunset, night (lamp glows + headlights), rain (streaks around each camera)
+//   * Weather (lobby option): day, sunset, night (floodlight poles that light the track), rain (streaks around each camera)
 //   * Track details (theme.fx): lava bubbles, boats on the sea, falling leaves
 import * as THREE from 'three';
 import { pointsMaterial } from './particles.js';
+import { TRACK } from './tuning.js';
+
+const NIGHT_LIGHTS = 10; // real spotlights at night (moved to the poles nearest each view's camera)
 
 export const WEATHER = {
   day: { name: 'Day' },
   sunset: { name: 'Sunset', sky: 0xf2a066, mix: 0.75, hemi: [0xffd0a0, 0x6a4a3a, 1.2], sun: [0xffb070, 1.3], sunPos: [200, 40, 60], fog: [90, 380] },
-  night: { name: 'Night', sky: 0x0a1024, mix: 1, hemi: [0x5a6aa8, 0x1a1a2a, 0.55], sun: [0x8fa6ff, 0.45], sunPos: [-60, 120, -40], fog: [60, 320] },
+  night: { name: 'Night', sky: 0x0a1024, mix: 1, hemi: [0x5a6aa8, 0x1a1a2a, 0.32], sun: [0x8fa6ff, 0.22], sunPos: [-60, 120, -40], fog: [60, 320] },
   rain: { name: 'Rain', sky: 0x8a96a6, mix: 0.85, hemi: [0xc8d2e0, 0x4a5560, 1.0], sun: [0xdde6f0, 0.6], sunPos: [60, 120, 40], fog: [50, 260], grip: 0.88 },
 };
 
@@ -40,24 +43,52 @@ export class Atmosphere {
     this.sun.position.set(...w.sunPos);
   }
 
-  // ---- night: warm glows on every lamp post, a pool of light under it, headlights on the cars ----
+  // ---- night: floodlight poles along the track that really light it ----
+  // Real lights cost GPU time for every pixel, so there is a fixed pool of SpotLights (NIGHT_LIGHTS).
+  // Before each player's view is drawn, the pool moves to the poles nearest that view's camera
+  // (lightFor); far poles still show their glowing heads and light beams.
   buildNight() {
-    const lamps = this.trackRoot.userData.lamps || [];
-    const n = lamps.length;
-    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), a = new Float32Array(n).fill(0.9), sz = new Float32Array(n).fill(7);
-    const poolGeo = new THREE.CircleGeometry(7, 24).rotateX(-Math.PI / 2);
-    const poolMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.disposables.push(poolGeo, poolMat);
-    lamps.forEach((l, i) => {
-      // The lamp head hangs over the track side of the post.
-      const p = this.track.pointAt(l.s, l.side * 8.5);
-      pos.set([p.x, p.y + 6.6, p.z], i * 3);
-      col.set([1, 0.82, 0.55], i * 3);
-      const pool = new THREE.Mesh(poolGeo, poolMat);
-      const q = this.track.pointAt(l.s, l.side * 5);
-      pool.position.set(q.x, q.y + 0.13, q.z);
-      this.group.add(pool);
-    });
+    const tr = this.track, W = TRACK.wallHalf;
+    const spacing = 38;
+    const n = Math.max(8, Math.round(tr.length / spacing));
+    this.lamps = [];
+    const poleGeo = new THREE.CylinderGeometry(0.22, 0.32, 1, 8).translate(0, 0.5, 0);
+    const armGeo = new THREE.BoxGeometry(0.25, 0.25, 1).translate(0, 0, 0.5);
+    const headGeo = new THREE.BoxGeometry(3.2, 0.45, 1.1);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x5a6070, roughness: 0.6, metalness: 0.5 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff1cf, emissiveIntensity: 2.2 });
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe9b8, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.disposables.push(poleGeo, armGeo, headGeo, poleMat, headMat, beamMat);
+    const H = 13;
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), a = new Float32Array(n).fill(0.85), sz = new Float32Array(n).fill(9);
+    for (let i = 0; i < n; i++) {
+      const sAt = (i / n) * tr.length;
+      const side = i % 2 ? 1 : -1;
+      const base = tr.pointAt(sAt, side * (W + 3.2));
+      const aim = tr.pointAt(sAt + 4, -side * 1.5);         // the middle of the road, a little ahead
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.set(base.x, base.y - 0.5, base.z); pole.scale.y = H + 0.5;
+      // Arm from the top of the pole out over the barrier, lamp bar at its end, tilted toward the road
+      const toward = Math.atan2(aim.x - base.x, aim.z - base.z);
+      const arm = new THREE.Mesh(armGeo, poleMat);
+      arm.position.set(base.x, base.y + H, base.z); arm.rotation.y = toward; arm.scale.z = 3;
+      const hx = base.x + Math.sin(toward) * 3, hz = base.z + Math.cos(toward) * 3, hy = base.y + H - 0.3;
+      const head = new THREE.Mesh(headGeo, headMat);
+      head.position.set(hx, hy, hz); head.rotation.set(0, toward + Math.PI / 2, 0);
+      head.rotateX(side * 0.35);
+      // Faint light beam from the lamp to the road
+      const beamLen = Math.hypot(aim.x - hx, aim.y - hy, aim.z - hz);
+      const beamGeo = new THREE.ConeGeometry(6.5, beamLen, 20, 1, true).translate(0, -beamLen / 2, 0);
+      this.disposables.push(beamGeo);
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.set(hx, hy, hz);
+      beam.lookAt(aim.x, aim.y, aim.z); beam.rotateX(-Math.PI / 2);
+      beam.renderOrder = 7;
+      this.group.add(pole, arm, head, beam);
+      pos.set([hx, hy - 0.2, hz], i * 3); col.set([1, 0.9, 0.7], i * 3);
+      this.lamps.push({ x: hx, y: hy, z: hz, tx: aim.x, ty: aim.y, tz: aim.z });
+    }
+    // Glow around each lamp head (visible from far away)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('pcolor', new THREE.BufferAttribute(col, 3));
@@ -68,28 +99,33 @@ export class Atmosphere {
     pts.frustumCulled = false;
     this.group.add(pts);
     this.disposables.push(g, this.lampMat);
+    // The pool of real lights
+    this.spots = [];
+    for (let i = 0; i < Math.min(NIGHT_LIGHTS, n); i++) {
+      const sp = new THREE.SpotLight(0xfff0d0, 900, 60, 0.85, 0.55, 1.6);
+      sp.target = new THREE.Object3D();
+      this.scene.add(sp, sp.target);
+      this.spots.push(sp);
+    }
+    // The small daytime street lamps would look broken at night next to the floodlights: hide them.
+    if (this.trackRoot.userData.lampPosts) this.trackRoot.userData.lampPosts.visible = false;
     this.night = true;
   }
 
-  /** Headlights: a spotlight and two glows per car (called once the car objects exist). */
-  addHeadlights(kartObjs) {
-    if (!this.night) return;
-    const glowGeo = new THREE.SphereGeometry(0.16, 8, 6);
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xfff6d8 });
-    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
-    this.disposables.push(glowGeo, glowMat, tailMat);
-    for (const o of kartObjs) {
-      const spot = new THREE.SpotLight(0xfff2d0, 60, 55, 0.55, 0.5, 1.6);
-      spot.position.set(0, 1.0, 2.4);
-      const tgt = new THREE.Object3D(); tgt.position.set(0, 0, 14);
-      spot.target = tgt;
-      o.root.add(spot, tgt);
-      for (const x of [-0.6, 0.6]) {
-        const h = new THREE.Mesh(glowGeo, glowMat); h.position.set(x, 0.55, 2.55); o.root.add(h);
-        const t = new THREE.Mesh(glowGeo, tailMat); t.position.set(x * 0.8, 0.75, -2.7); o.root.add(t);
-      }
-    }
+  /** Points the light pool at the poles nearest this camera (call before drawing each view). */
+  lightFor(camPos) {
+    if (!this.spots) return;
+    const d = this.lamps.map((l, i) => [(l.x - camPos.x) ** 2 + (l.z - camPos.z) ** 2, i]).sort((p, q) => p[0] - q[0]);
+    this.spots.forEach((sp, k) => {
+      const l = this.lamps[d[k][1]];
+      sp.position.set(l.x, l.y, l.z);
+      sp.target.position.set(l.tx, l.ty, l.tz);
+      sp.target.updateMatrixWorld();
+    });
   }
+
+  /** (No car headlights: the track is lit by its floodlights.) */
+  addHeadlights() {}
 
   // ---- rain: streaks that fall around each camera (one draw call for all of them) ----
   buildRain() {
@@ -197,6 +233,7 @@ export class Atmosphere {
 
   dispose() {
     this.group.parent?.remove(this.group);
+    for (const sp of this.spots || []) { sp.parent?.remove(sp); sp.target.parent?.remove(sp.target); sp.dispose?.(); }
     for (const d of this.disposables) d.dispose?.();
   }
 }
