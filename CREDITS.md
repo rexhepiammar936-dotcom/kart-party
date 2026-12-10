@@ -53,3 +53,7 @@ Towers (podium base, floors, crowns, spire), skybridge and street props (kiosk, 
 * License: CC0 1.0 (free to use, no attribution required).
 * Files: `public/models/arcology/` (19 models, about 1 MB).
 * Checked: 2026-12-10.
+
+## Lobby font
+
+- **Saira** by Omnibus-Type, SIL Open Font License 1.1, bundled from the `@fontsource-variable/saira` npm package (checked 2026-12-10).

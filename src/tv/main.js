@@ -1,3 +1,5 @@
+import '@fontsource-variable/saira/standard.css';
+import '@fontsource-variable/saira/standard-italic.css';
 // TV page: lobby (room code + QR, live input bars, budget overlay) and the race.
 import qrcode from 'qrcode-generator';
 import { RoomClient } from './room-client.js';
@@ -49,8 +51,8 @@ function buildSlots() {
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const el = document.createElement('div');
     el.className = 'slot empty';
-    el.innerHTML = `
-      <div class="slot-head"><div class="swatch"></div><div class="pname">Player ${i + 1}</div><div class="pstate">Waiting…</div></div>
+    el.innerHTML = `<span class="gridno" aria-hidden="true">${i + 1}</span>
+      <div class="slot-head"><div class="swatch"></div><div class="pname">Open</div><div class="pstate">Waiting…</div></div>
       <div class="steer"><div class="mid"></div><div class="raw"></div><div class="smooth"></div></div>
       <div class="btns">${BTN_NAMES.map(([k, n]) => `<span data-b="${k}">${n}</span>`).join('')}</div>
       <div class="meta">&nbsp;</div>`;
@@ -68,11 +70,11 @@ function renderPlayers() {
     const s = slotEls[i];
     s.root.classList.toggle('empty', !p);
     s.root.classList.toggle('away', !!p && !p.connected);
-    s.name.textContent = p ? `${p.name} ${CAR_TYPES[p.car || 'balanced']?.icon || ''}` : `Player ${i + 1}`;
+    s.name.textContent = p ? `${p.name} ${CAR_TYPES[p.car || 'balanced']?.icon || ''}` : 'Open';
     s.name.title = p ? `${CAR_TYPES[p.car || 'balanced']?.name} car` : '';
     s.swatch.style.background = p ? p.color : '#444';
-    s.root.style.borderColor = p?.connected ? p.color : 'transparent';
-    s.state.textContent = !p ? 'Waiting…' : p.connected ? 'Connected' : 'Disconnected';
+    s.root.style.setProperty('--pc', p ? p.color : 'transparent');
+    s.state.textContent = !p ? 'Scan the code to take this place' : p.connected ? 'Ready' : 'Phone disconnected';
     s.state.className = 'pstate ' + (!p ? '' : p.connected ? 'ok' : 'bad');
   });
 }
@@ -178,8 +180,8 @@ function settingsSummary() {
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
   if (sfx.muted) parts.push('Muted');
-  $('settingsSum').textContent = parts.join(' · ') || 'Default';
-  $('settingsBtn').title = parts.join(' · ');
+  $('settingsSum').textContent = parts.join(', ') || 'Mode, weather, sound and more';
+  $('settingsBtn').title = parts.join(', ');
 }
 const openSettings = (open) => { $('settingsPanel').hidden = !open; $('settingsBtn').setAttribute('aria-expanded', String(open)); if (!open) settingsSummary(); };
 $('settingsBtn').addEventListener('click', () => openSettings($('settingsPanel').hidden));
@@ -222,8 +224,8 @@ function updateStart() {
   b.disabled = !models || n === 0 || !!game;
   const cup = opts.mode === 'custom' ? { name: 'Custom Cup', n: opts.races.length } : CUPS[opts.mode] ? { name: CUPS[opts.mode].name, n: CUPS[opts.mode].tracks.length } : null;
   const what = cup ? `Start ${cup.name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
-  const cpus = opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` + ${4 - n} CPU`;
-  const sub = !models ? '' : n === 0 ? 'Scan the code with a phone to join' : [cup && racesLabel(cup.n), `${n} player${n > 1 ? 's' : ''}${cpus}`].filter(Boolean).join(' · ');
+  const cpus = opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` and ${4 - n} CPU racer${4 - n > 1 ? 's' : ''}`;
+  const sub = !models ? '' : n === 0 ? 'Scan the code with a phone to join' : [cup && racesLabel(cup.n), `${n} player${n > 1 ? 's' : ''}${cpus}`].filter(Boolean).join(', ');
   b.innerHTML = `<span>${!models ? 'Loading…' : n === 0 ? 'Waiting for players…' : what}</span>${sub ? `<small>${sub}</small>` : ''}`;
 }
 room.addEventListener('players', updateStart);

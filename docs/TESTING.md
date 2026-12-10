@@ -238,3 +238,12 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Lobby bar: Start button (with players/races line), Track/Races, Laps, CPU, Items, More settings in one fixed row; long setting summaries are cut with "…" instead of wrapping | tested (screenshots at 1024×640, 1280×720, 1920×1080, single race and custom cup) |
 | Settings and race list open in the middle of the screen over a dimmed lobby, never on top of the controls | tested (screenshots at the same sizes) |
 | Lobby on your real TV | needs manual test by you |
+
+## New lobby design (starting grid)
+
+| Item | Status |
+|---|---|
+| Asphalt lobby: pit board (QR, room code, address), four painted grid boxes staggered behind a checkered start line, race-control card (track, laps, CPU racers, items, more settings, start) | tested (screenshots at 1024×640, 1280×720, 1920×1080; empty, 3 players joined, custom cup, both popups) |
+| Joined players fill their grid box with their colour; live steering and button checks still shown | tested (screenshot with 3 simulated phones) |
+| Everything still works: custom cup list, admin settings, CPUs off, start race | tested (browser lobby tests, unit tests) |
+| Look on your real TV | needs manual test by you |
