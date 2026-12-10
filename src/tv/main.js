@@ -4,7 +4,7 @@ import { RoomClient } from './room-client.js';
 import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours } from '../shared/config.js';
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
-import { Game } from '../game/game.js';
+import { Game, sfx } from '../game/game.js';
 
 const $ = (id) => document.getElementById(id);
 const room = new RoomClient();
@@ -39,7 +39,7 @@ function renderCode(code) {
 }
 
 // ---- slots ----
-const BTN_NAMES = [['ACCEL', 'Gas'], ['BRAKE', 'Brake'], ['DRIFT', 'Drift'], ['PAUSE', 'Pause']];
+const BTN_NAMES = [['ACCEL', 'Gas'], ['BRAKE', 'Brake'], ['DRIFT', 'Drift'], ['ITEM', 'Item'], ['PAUSE', 'Pause']];
 const slotEls = [];
 function buildSlots() {
   const wrap = $('slots');
@@ -132,11 +132,13 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ track: 'meadow', laps: 3, difficulty: 'normal', split: 'side' }, store.get('kp_tv_opts', {}));
+const opts = Object.assign({ track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on' }, store.get('kp_tv_opts', {}));
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
-for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split']]) {
+$('optItems').value = opts.items; $('optSound').value = sfx.muted ? 'off' : 'on';
+for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items']]) {
   $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); });
 }
+$('optSound').addEventListener('change', (e) => { if ((e.target.value === 'off') !== sfx.muted) sfx.toggleMute(); });
 function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;
   const b = $('startBtn');
@@ -148,9 +150,10 @@ $('startBtn').addEventListener('click', startRace);
 function startRace() {
   if (game || !models) return;
   $('game').hidden = false;
+  sfx.ensure(); // the Start click/Enter press allows audio
   game = new Game({
     container: $('game'), room, models,
-    options: { track: opts.track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1 },
+    options: { track: opts.track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off' },
     onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
   });
   window.__kpGame = game; // handy for debugging in the browser console

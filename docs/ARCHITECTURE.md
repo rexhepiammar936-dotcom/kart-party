@@ -50,7 +50,7 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 
 | Message | Meaning |
 |---|---|
-| `["i", seq, steer, buttons, rtt?]` | Input. `steer` is an integer −32…32 (64 levels). `buttons` bitmask: 1 accelerate, 2 brake, 4 drift, 8 item, 16 pause. `rtt` (ms) is attached to every ~10th message. |
+| `["i", seq, steer, buttons, rtt?]` | Input. `steer` is an integer −32…32 (64 levels). `buttons` bitmask: 1 accelerate, 2 brake, 4 drift, 8 item, 16 pause. `rtt` (ms) is attached to every ~10th message. The room clamps the steering, drops unknown bits, and drops the item bit unless a race is running. |
 | `["p", name, colour]` | Change name/colour. |
 | `ping` (plain text) | Heartbeat when nothing was sent for 2 s. Answered with `pong` by the runtime's auto-response, without waking the room. |
 
@@ -68,8 +68,8 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 
 | Message | Meaning |
 |---|---|
-| `["b", {st, p: [[slot, ackSeq, heldMs, pos, lap, item, laps], …]}]` | **The broadcast**: one message for all phones, 3/s while racing, 1/s in the lobby (only while phones are connected). The room forwards the exact string to every phone without parsing it. |
-| `["e", slot or -1, data]` | One-off event (countdown, finish, haptic) for one phone or all. |
+| `["b", {st, p: [[slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins], …]}]` | **The broadcast**: one message for all phones, 3/s while racing, 1/s in the lobby (only while phones are connected). The room forwards the exact string to every phone without parsing it. `item` is an item id, `"?"` while rolling, or `""`; `drift` = direction × (mini-turbo level + 1). |
+| `["e", slot or -1, data]` | One-off event for one phone or all: countdown, finish, haptic, and items (`it`, `used`, `hit`, `blk`; see [ITEMS.md](ITEMS.md)). |
 | `["s", "lobby" or "racing" or "results"]` | State change (used for stats and the admin page). |
 | `["close"]` | Close the room. |
 

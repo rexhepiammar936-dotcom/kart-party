@@ -199,7 +199,9 @@ export class RoomClient extends EventTarget {
       if (!pl?.connected) return;
       const info = this.playerInfo[slot] || {};
       const held = pl.input.recvAt ? Math.round(now - pl.input.recvAt) : 0;
-      p.push([slot, pl.input.seq, held, info.pos ?? 0, info.lap ?? 0, info.item ?? '', info.laps ?? 0]);
+      // [slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins]
+      p.push([slot, pl.input.seq, held, info.pos ?? 0, info.lap ?? 0, info.item ?? '', info.laps ?? 0,
+        info.fx ?? '', info.fxT ?? 0, info.fxD ?? 0, info.drift ?? 0, info.coins ?? 0]);
     });
     this.send(['b', { st: this.state, p }]);
   }

@@ -39,6 +39,10 @@ export const KART = {
   driftTurnRange: 0.65,
   driftTurnMul: 1.25,
   driftYaw: 0.32,         // how far the body is turned into the drift (visual only)
+  driftSwitchSteer: 0.5,  // steer this far the other way during a drift...
+  driftSwitchHold: 0.12,  // ...for this long (s) to switch drift sides (lighter counter-steer just widens the line)
+  driftSwitchCooldown: 0.4, // min time between switches (s)
+  driftSwitchRate: 7,     // how fast the drift swings across to the new side (1/s); ~0.3 s for most of it
   miniTurbo: [            // charge thresholds (s) → boost duration (s), spark colour
     { at: 0.75, boost: 0.7, color: 0x4fb8ff },
     { at: 1.5, boost: 1.1, color: 0xff9a2e },
@@ -46,6 +50,13 @@ export const KART = {
   ],
   boostMaxSpeed: 38,
   boostAccel: 40,
+  // Item status effects (see src/game/items.js)
+  spinBrake: 2.4,         // how fast a spun-out car loses speed (1/s)
+  slipGrip: 0.18,         // grip multiplier on oil
+  slipSteer: 0.3,         // steering left on oil
+  starSpeed: 1.12,        // top speed multiplier with the star
+  coinSpeed: 0.006,       // +0.6 % top speed per coin...
+  maxCoins: 10,           // ...up to this many coins
 };
 
 export const AI = {
@@ -63,6 +74,56 @@ export const RACE = {
   countdown: 3,           // seconds of 3-2-1 before GO
   finishGrace: 45,        // the race ends this long after the first kart finishes (or when all humans are done)
   checkpoints: 8,
+};
+
+// Power-ups (src/game/items.js). Durations in seconds, distances in metres.
+export const ITEMS = {
+  enabled: true,
+  rollTime: 1.0,          // the item "roulette" on the HUD/phone before you get the item
+  useCooldown: 0.5,       // after using an item, before the next one can be used
+  boxRespawn: 3,
+  boxRadius: 1.3,         // reach from the car's body to the box centre
+  boxRows: [0.16, 0.47, 0.76], // rows of boxes at these fractions of a lap (moved to the straightest bit nearby)
+  boxLanes: [-5.6, -1.9, 1.9, 5.6],
+  coinLines: [0.08, 0.3, 0.38, 0.6, 0.68, 0.9],
+  coinsPerLine: 5,
+  coinLane: 3.6,
+  coinRadius: 1.0,
+  coinRespawn: 12,
+  ownerSafeTime: 0.6,     // your own trap/projectile can't hit you for this long after you drop/fire it
+  // Odds by race position: [1st, 2nd, 3rd, 4th]. Leaders get defensive items, the back gets strong ones.
+  odds: {
+    banana:   [30, 18, 8, 3],
+    oil:      [18, 14, 8, 3],
+    shield:   [26, 14, 8, 4],
+    magnet:   [14, 14, 10, 6],
+    mushroom: [12, 20, 26, 28],
+    bomb:     [0, 12, 16, 14],
+    rocket:   [0, 14, 22, 24],
+    star:     [0, 2, 10, 18],
+  },
+  strong: ['rocket', 'star', 'bomb'],
+  repeatPenalty: 0.2,     // weight multiplier for getting the same strong item twice in a row
+  boostTime: 3,
+  shieldTime: 12,
+  magnetTime: 8,
+  starTime: 7,
+  magnetRange: 18,
+  magnetPull0: 8, magnetPullAcc: 60, magnetPullMax: 45,
+  bananaLife: 45, bananaRadius: 1.0,
+  oilLife: 25, oilRadius: 2.6, oilRetrigger: 2,
+  rocketSpeed: 50, rocketLife: 9, rocketRadius: 1.1, rocketTurn: 5, rocketLockRange: 30,
+  bombFuse: 2.6, bombThrow: 14, bombLob: 6, bombGravity: 22, bombFriction: 1.2, bombRadius: 1.0, bombBlast: 7.5,
+  // What a hit does (spin/slip seconds, hop, coins lost)
+  effects: {
+    banana: { spin: 1.1, hop: 1.5, coins: 2 },
+    oil: { slip: 1.8, coins: 0 },
+    rocket: { spin: 1.5, hop: 4.5, coins: 3 },
+    bomb: { spin: 1.7, hop: 5.5, coins: 3 },
+    star: { spin: 1.2, hop: 3, coins: 2 },
+  },
+  starReach: 0.8,         // a star car spins out cars within this gap of its body
+  cpuMinHold: 1.0,        // CPUs hold a new item at least this long before deciding
 };
 
 export const TRACK = {

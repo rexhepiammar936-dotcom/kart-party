@@ -1,7 +1,9 @@
 // Room Durable Object: a relay plus a registry of who is in the room. It never simulates the game.
 // Uses the WebSocket Hibernation API (ctx.acceptWebSocket) so an idle room costs nothing.
 import { DurableObject } from 'cloudflare:workers';
-import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS } from '../src/shared/config.js';
+import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN } from '../src/shared/config.js';
+
+const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE;
 
 const TV_GRACE_MS = 10 * 60 * 1000;   // keep the room this long after the TV disconnects
 const STATS_FLUSH_MS = 60 * 1000;     // one summary to Stats per minute, plus on close
@@ -182,7 +184,12 @@ export class Room extends DurableObject {
       if (!p || p.connId !== att.connId) return; // stale socket
       if (m[0] === 'i') {
         // ['i', seq, steer, buttons, rtt?]  ->  TV gets ['i', slot, seq, steer, buttons]
-        this.sendTv(['i', att.slot, m[1] | 0, m[2] | 0, m[3] | 0]);
+        // Validation the relay can do without simulating the race: steering clamped to its range, only
+        // known button bits, and the ITEM button only counts while a race is running.
+        let buttons = (m[3] | 0) & ALL_BUTTONS;
+        if (this.room.state !== 'racing') buttons &= ~BTN.ITEM;
+        const half = NET_CONST.steerLevels / 2;
+        this.sendTv(['i', att.slot, m[1] | 0, Math.max(-half, Math.min(half, m[2] | 0)), buttons]);
         const rtt = Number(m[4]);
         if (rtt > 0 && rtt < 10000) { this.counts.rttSum += rtt; this.counts.rttN++; }
       } else if (m[0] === 'p') {
@@ -222,7 +229,9 @@ export class Room extends DurableObject {
 
   checkStale(now) {
     for (const ws of this.phones()) {
-      const auto = ws.getWebSocketAutoResponseTimestamp?.()?.getTime?.() || 0;
+      // Heartbeat pings are answered by the runtime (auto-response) without waking this object, so the
+      // time of the last ping comes from the state, not from lastSeen.
+      const auto = this.ctx.getWebSocketAutoResponseTimestamp?.(ws)?.getTime?.() || 0;
       const seen = Math.max(this.lastSeen.get(ws) || 0, auto);
       if (seen && now - seen > NET_CONST.staleMs) {
         try { ws.close(4008, 'stale'); } catch {}

@@ -2,6 +2,7 @@
 // finish, CPU take-over and automatic recovery. Pure JS, no rendering.
 import { Kart, collideKarts } from './kart.js';
 import { CpuDriver } from './ai.js';
+import { ItemSystem } from './items.js';
 import { AI, RACE, TRACK } from './tuning.js';
 
 export class RaceLogic {
@@ -39,6 +40,8 @@ export class RaceLogic {
       k.dist = -back;
     });
     this.rank(); // so positions/standings exist before the first update
+    // Power-ups (lobby option; on by default)
+    this.items = opts.items === false ? null : new ItemSystem(track, this.karts, this.rng);
   }
 
   setHumanControl(slot, humanDriving) {
@@ -68,13 +71,15 @@ export class RaceLogic {
         k.speedMul = 1;
         Object.assign(k.input, inputFor(i));
       }
-      if (!racing) { k.input.accel = false; k.input.brake = false; k.input.drift = false; }
+      if (k.cpuControl && this.items) this.items.cpuThink(k, dt);
+      if (!racing) { k.input.accel = false; k.input.brake = false; k.input.drift = false; k.input.item = false; }
     });
     if (racing) {
       for (const k of this.karts) k.update(dt, this.track);
       collideKarts(this.karts);
       for (const k of this.karts) k.constrain(this.track);
     }
+    this.items?.update(dt, racing);
     for (const k of this.karts) this.progress(k, dt, racing);
     this.rank();
 

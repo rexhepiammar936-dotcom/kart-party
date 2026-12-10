@@ -24,6 +24,17 @@ export class Kart {
     this.driftCharge = 0;
     this.driftLevel = 0;       // 0 none, 1..3 mini-turbo level reached
     this.driftPressT = 99;     // time since the drift button was pressed (lets you press, then steer)
+    this.driftSide = 0;        // smoothed drift direction (-1..1): eases toward driftDir, so switching sides is never a snap
+    this.switchHoldT = 0;      // how long the player has been steering the other way during a drift
+    this.switchCd = 0;         // cooldown between drift side switches (stops rapid flip-flopping)
+    // Status effects (seconds left). Set by the item system; the physics below applies them.
+    this.spinT = 0; this.spinDur = 1; this.spinAngle = 0; // spun out (banana, rocket, bomb, star hit)
+    this.slipT = 0;            // on oil: little grip, wobbly steering
+    this.starT = 0;            // invincible + a bit faster
+    this.shieldT = 0;          // absorbs one hit
+    this.magnetT = 0;          // pulls coins in
+    this.itemBoostT = 0;       // boost from the boost item (drives the speed-trail visuals)
+    this.coins = 0;
     this.prevDrift = false;
     this.hint = -1;            // nearest track sample cache
     this.s = 0; this.lat = 0; this.slope = 0;
@@ -49,7 +60,8 @@ export class Kart {
     this.heading = Math.atan2(p.tx, p.tz);
     this.visYaw = this.heading;
     this.speed = 0; this.slide = 0; this.yawRate = 0;
-    this.boostT = 0; this.drifting = false; this.driftCharge = 0; this.driftLevel = 0;
+    this.boostT = 0; this.drifting = false; this.driftCharge = 0; this.driftLevel = 0; this.driftSide = 0;
+    this.spinT = 0; this.spinAngle = 0; this.slipT = 0; this.itemBoostT = 0;
     this.hop = 0; this.hopV = 0; this.visOff = 0;
     this.hint = -1;
     const nn = track.nearest(this.x, this.z);
@@ -59,57 +71,110 @@ export class Kart {
   impact(strength) {
     if (strength > 5) this.bump = Math.max(this.bump, strength);
     this.hopV = Math.max(this.hopV, Math.min(3, strength * 0.12));
-    if (this.drifting && strength > 4) { this.drifting = false; this.driftLevel = 0; this.driftCharge = 0; }
+    if (this.drifting && strength > 4) this.endDrift();
+  }
+
+  endDrift() { this.drifting = false; this.driftLevel = 0; this.driftCharge = 0; this.driftSide = 0; this.switchHoldT = 0; }
+
+  /** Spin out for `dur` seconds (called by the item system, which already checked shield/star). */
+  spinOut(dur) {
+    this.spinT = Math.max(this.spinT, dur);
+    this.spinDur = this.spinT;
+    this.hopV = Math.max(this.hopV, 2.2);
+    if (this.drifting) this.endDrift();
+    this.boostT = Math.min(this.boostT, 0); this.itemBoostT = 0;
   }
 
   update(dt, track) {
     const inp = this.input;
-    const steer = Math.max(-1, Math.min(1, inp.steer || 0));
+    const spinning = this.spinT > 0;
+    let steer = spinning ? 0 : Math.max(-1, Math.min(1, inp.steer || 0));
+    const accelIn = inp.accel && !spinning;
+    // Timers for status effects
+    if (this.slipT > 0) this.slipT = Math.max(0, this.slipT - dt);
+    if (this.starT > 0) this.starT = Math.max(0, this.starT - dt);
+    if (this.shieldT > 0) this.shieldT = Math.max(0, this.shieldT - dt);
+    if (this.magnetT > 0) this.magnetT = Math.max(0, this.magnetT - dt);
+    if (this.itemBoostT > 0) this.itemBoostT = Math.max(0, this.itemBoostT - dt);
+    if (spinning) {
+      this.spinT = Math.max(0, this.spinT - dt);
+      // Two full turns over the spin-out, easing out (visual only; the velocity is handled below).
+      const f = 1 - this.spinT / this.spinDur;
+      this.spinAngle = (1 - (1 - f) * (1 - f)) * Math.PI * 4;
+      if (this.spinT === 0) this.spinAngle = 0;
+    }
+    if (this.slipT > 0) {
+      // Oil: steering is weak and wanders, so the car mostly keeps going where it was going.
+      this.slipPhase = (this.slipPhase || 0) + dt * 7;
+      steer = steer * KART.slipSteer + Math.sin(this.slipPhase) * 0.45;
+    }
 
     // ---- drifting / mini-turbo ----
     if (inp.drift && !this.prevDrift) this.driftPressT = 0;
     this.driftPressT += dt;
     this.prevDrift = inp.drift;
     if (!this.drifting && inp.drift && this.driftPressT < 0.6 && Math.abs(steer) > KART.driftMinSteer &&
-        this.speed > KART.driftMinSpeed && !this.offroad) {
+        this.speed > KART.driftMinSpeed && !this.offroad && !spinning && this.slipT <= 0) {
       this.drifting = true;
       this.driftDir = Math.sign(steer);
+      this.driftSide = this.driftDir * 0.5; // eases the rest of the way in (see below)
       this.driftCharge = 0;
       this.driftLevel = 0;
+      this.switchHoldT = 0;
+      this.switchCd = KART.driftSwitchCooldown;
       this.hopV = Math.max(this.hopV, 1.6); // little hop when the drift starts
     }
     if (this.drifting) {
+      // Switching sides: keep steering the other way (past driftSwitchSteer) for driftSwitchHold seconds
+      // while still holding DRIFT. A small hop marks the switch, the charge is kept, and driftSide eases
+      // across, so turning, sliding and the body angle all swing over smoothly instead of snapping.
+      this.switchCd -= dt;
+      if (steer * this.driftDir < -KART.driftSwitchSteer) this.switchHoldT += dt; else this.switchHoldT = 0;
+      if (this.switchHoldT >= KART.driftSwitchHold && this.switchCd <= 0) {
+        this.driftDir = -this.driftDir;
+        this.switchHoldT = 0;
+        this.switchCd = KART.driftSwitchCooldown;
+        this.hopV = Math.max(this.hopV, 1.2);
+        this.events.push('driftSwitch');
+      }
+      this.driftSide += (this.driftDir - this.driftSide) * (1 - Math.exp(-KART.driftSwitchRate * dt));
       const sameWay = steer * this.driftDir;
-      this.driftCharge += dt * (0.55 + 0.45 * Math.max(0, sameWay));
+      const settled = Math.abs(this.driftSide) > 0.6 ? 1 : 0.3; // charges slowly while swinging across
+      this.driftCharge += dt * (0.55 + 0.45 * Math.max(0, sameWay)) * settled;
       let lvl = 0;
       KART.miniTurbo.forEach((m, i) => { if (this.driftCharge >= m.at) lvl = i + 1; });
       if (lvl > this.driftLevel) { this.driftLevel = lvl; this.events.push('spark' + lvl); }
-      const lost = Math.hypot(this.speed, this.slide) < KART.driftMinSpeed * 0.65 || this.speed < 2 || this.offroad;
+      const lost = Math.hypot(this.speed, this.slide) < KART.driftMinSpeed * 0.65 || this.speed < 2 || this.offroad || spinning || this.slipT > 0;
       if (!inp.drift || lost) {
         if (!lost && this.driftLevel > 0) {
           this.boostT = Math.max(this.boostT, KART.miniTurbo[this.driftLevel - 1].boost);
           this.events.push('boost' + this.driftLevel);
         }
-        this.drifting = false; this.driftLevel = 0; this.driftCharge = 0;
+        this.endDrift();
       }
     }
 
     // ---- forward (longitudinal) ----
-    let maxV = KART.maxSpeed * this.speedMul;
-    if (this.boostT > 0) { this.boostT -= dt; maxV = KART.boostMaxSpeed * this.speedMul; }
-    if (this.offroad && this.boostT <= 0) maxV = Math.min(maxV, KART.offroadMaxSpeed);
+    // Coins add a little top speed; the star adds a bit more and ignores grass.
+    const bonus = (1 + KART.coinSpeed * Math.min(this.coins, KART.maxCoins)) * (this.starT > 0 ? KART.starSpeed : 1);
+    let maxV = KART.maxSpeed * this.speedMul * bonus;
+    if (this.boostT > 0) { this.boostT -= dt; maxV = KART.boostMaxSpeed * this.speedMul * bonus; }
+    if (this.offroad && this.boostT <= 0 && this.starT <= 0) maxV = Math.min(maxV, KART.offroadMaxSpeed);
     const prevSpeed = this.speed;
 
-    if (this.boostT > 0) {
-      this.speed += KART.boostAccel * dt;
+    if (spinning) {
+      this.speed *= Math.exp(-KART.spinBrake * dt);
+    } else if (this.boostT > 0) {
+      // Push up to the boosted top speed, not past it (before, the push kept fighting the speed cap).
+      if (this.speed < maxV) this.speed = Math.min(maxV, this.speed + KART.boostAccel * dt);
     } else if (inp.brake && this.speed > 0.5) {
       this.speed -= KART.brake * dt;
     } else if (inp.brake) {
       this.speed = Math.max(-KART.reverseMax, this.speed - KART.reverseAccel * dt);
-    } else if (inp.accel) {
+    } else if (accelIn) {
       // Strong pull from low speed, tapering off near top speed; gas while rolling backwards brakes hard.
       const taper = 1 - 0.6 * Math.max(0, this.speed) / maxV;
-      this.speed += KART.accel * (this.speed < 0 ? 1.6 : taper) * dt;
+      this.speed += KART.accel * (this.starT > 0 ? 1.3 : 1) * (this.speed < 0 ? 1.6 : taper) * dt;
     } else {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), KART.rolling * dt);
     }
@@ -126,7 +191,7 @@ export class Kart {
     if (abs < KART.steerBestSpeed) f = abs / KART.steerBestSpeed;
     else f = 1 - (1 - KART.steerHighSpeedFactor) * Math.min(1, (abs - KART.steerBestSpeed) / (KART.maxSpeed - KART.steerBestSpeed));
     let turn = steer;
-    if (this.drifting) turn = this.driftDir * (KART.driftTurnBase + KART.driftTurnRange * steer * this.driftDir) * KART.driftTurnMul;
+    if (this.drifting) turn = this.driftSide * (KART.driftTurnBase + KART.driftTurnRange * steer * this.driftDir) * KART.driftTurnMul;
     const dHeading = -KART.steerRate * f * turn * Math.sign(this.speed || 1) * dt + this.yawRate * dt;
     this.yawRate *= Math.exp(-KART.spinDamping * dt);
 
@@ -138,7 +203,9 @@ export class Kart {
     // forward speed, but never more than the car had: total speed is kept (minus a little tyre scrub),
     // so turning can never make the car faster than driving straight.
     const total = Math.hypot(this.speed, this.slide);
-    const grip = this.drifting ? KART.gripDrift : this.offroad ? KART.gripOffroad : KART.gripRoad;
+    let grip = this.drifting ? KART.gripDrift : this.offroad ? KART.gripOffroad : KART.gripRoad;
+    if (this.slipT > 0) grip *= KART.slipGrip;
+    if (spinning) this.slide *= Math.exp(-KART.spinBrake * dt);
     const lostSide = this.slide * (1 - Math.exp(-grip * dt));
     this.slide -= lostSide;
     const carry = this.drifting ? KART.driftCarry : KART.gripCarry;
@@ -149,7 +216,8 @@ export class Kart {
     this.speed -= this.speed * Math.abs(dHeading / dt) * KART.turnDrag * dt;
     // Drifting: the rear swings OUT of the turn, i.e. the car slides toward the outside.
     // driftDir +1 = turning right, so the outside is the left = negative slide.
-    if (this.drifting) this.slide -= this.driftDir * KART.driftSlide * dt * Math.min(1, this.speed / 20);
+    // driftSide (not driftDir) so the slide swings across smoothly when switching sides.
+    if (this.drifting) this.slide -= this.driftSide * KART.driftSlide * dt * Math.min(1, this.speed / 20);
 
     // ---- move ----
     this.x += this.vx * dt;
@@ -166,9 +234,10 @@ export class Kart {
     // Drift look: the nose points further INTO the turn than the direction of travel. Turning right lowers
     // the heading, so a right drift (driftDir +1) rotates the body to a lower yaw.
     // The body follows the heading exactly; only the drift angle eases in and out.
-    const targetOff = this.drifting ? -this.driftDir * KART.driftYaw : 0;
+    const targetOff = this.drifting ? -this.driftSide * KART.driftYaw : 0;
     this.visOff = (this.visOff || 0) + (targetOff - (this.visOff || 0)) * Math.min(1, dt * 8);
-    this.visYaw = this.heading + this.visOff;
+    const wobble = this.slipT > 0 ? Math.sin((this.slipPhase || 0) * 1.7) * 0.18 : 0;
+    this.visYaw = this.heading + this.visOff + this.spinAngle + wobble;
   }
 
   /** Keep the kart inside the barriers. Checks the nose, the tail and the centre. */

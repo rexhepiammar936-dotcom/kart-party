@@ -28,3 +28,11 @@ No Nintendo names, characters, tracks, sounds or logos are used.
 The phone controller and the TV lobby use only CSS and SVG written for this project.
 
 Sound effects and music (Phase 3) will be listed here with their source and license when added.
+
+## Power-ups, sounds and effects
+
+All made in code for this game, nothing downloaded:
+
+* The item boxes, coins, banana, oil slick, rocket, bomb, shield bubble, magnet ring, explosions and particles are built from Three.js shapes.
+* The sound effects are synthesised with the Web Audio API.
+* The item icons on the HUD and the phone are the device's own emoji font.

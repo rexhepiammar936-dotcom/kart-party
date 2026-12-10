@@ -110,3 +110,26 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .results h2 small { font-size: 0.5em; color: var(--muted); font-style: normal; margin-left: 0.4em; }
 .btn.start, .opt { white-space: nowrap; }
 .bottom { flex-wrap: wrap; row-gap: 0.5rem; }
+
+/* ---- power-ups HUD (per viewport) ---- */
+.vp-item { position: absolute; left: 0.8em; top: 2.4em; width: 4.2em; text-align: center; }
+.vp-item-icon { font-size: 2.2em; width: 1.65em; height: 1.65em; margin: 0 auto; border-radius: 0.35em; background: #0008; border: 0.08em solid #ffffff55;
+  display: grid; place-items: center; line-height: 1; }
+.vp-item.has .vp-item-icon { border-color: #ffd84a; box-shadow: 0 0 0.5em #ffd84aaa, inset 0 0 0.3em #ffd84a66; animation: itemPulse 1.2s ease-in-out infinite; }
+.vp-item.rolling .vp-item-icon { border-color: #fff; animation: itemRoll 0.14s linear infinite; }
+.vp-item-name { font-size: 0.85em; font-weight: 800; margin-top: 0.2em; white-space: nowrap; }
+@keyframes itemPulse { 50% { transform: scale(1.07); } }
+@keyframes itemRoll { 50% { transform: translateY(-0.06em) scale(0.95); } }
+.vp-fx { position: absolute; left: 0.8em; top: 8.8em; display: none; align-items: center; gap: 0.4em; background: #0008; padding: 0.2em 0.5em; border-radius: 0.6em; font-weight: 800; font-size: 0.9em; }
+.vp-fx.on { display: flex; }
+.vp-fx-bar { width: 4em; height: 0.45em; background: #ffffff33; border-radius: 0.3em; overflow: hidden; }
+.vp-fx-bar i { display: block; height: 100%; background: #fff; }
+.vp-fx.fx-star .vp-fx-bar i { background: linear-gradient(90deg, #ff4a4a, #ffd84a, #4aff7a, #4ab8ff, #c04aff); }
+.vp-fx.fx-shield .vp-fx-bar i { background: #58d2ff; }
+.vp-fx.fx-mushroom .vp-fx-bar i { background: #ff9a2e; }
+.vp-fx.fx-magnet .vp-fx-bar i { background: #6fd6ff; }
+.vp-fx.fx-spin .vp-fx-bar i, .vp-fx.fx-oil .vp-fx-bar i { background: #ff5a5a; }
+.vp-coins { position: absolute; left: 0.9em; bottom: 0.7em; display: flex; align-items: center; gap: 0.35em; font-size: 1.4em; font-weight: 900; font-style: italic; }
+.vp-coins i { width: 0.85em; height: 0.85em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffc634 45%, #b67a00); box-shadow: 0 0 0.25em #ffc634aa; }
+.vp-drift { position: absolute; left: 50%; bottom: 0.9em; transform: translateX(-50%); font-size: 1.3em; font-weight: 900; letter-spacing: 0.05em; white-space: nowrap; }
+.standings .st-item { font-style: normal; margin-left: 0.3em; }

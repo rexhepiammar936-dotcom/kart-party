@@ -79,11 +79,40 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Track pieces line up: corners meet straights square-on with continuous kerbs (the pack's 15°-segment corners are wrapped onto true 26 m arcs) | tested (unit tests in `test/track-pieces.test.js`; top-down contact sheets of every join on all three tracks) |
 | Props face the right way: grandstand seats, pit garage doors, marshal huts, media tower, timing screen face the track; distance boards face oncoming cars; start-area props stay on the start straight | tested (renders from behind and in front of each prop) |
 
+## Power-ups and drift switching
+
+Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests used headless Chrome with a real phone page and the TV page through the local Worker.
+
+| Test | Status |
+|---|---|
+| 1. One player drives through a box, waits out the roll, and uses each of the 8 items; each has its effect (boost speeds up, banana/oil land behind, rocket aims at the car one place ahead, bomb lands ahead, shield/magnet/star timers start) | tested (unit test, all 8 items) |
+| …the same through the real network path: phone page shows rolling → item (icon + name), the ITEM tap reaches the TV and uses it, the button goes grey | tested (headless Chrome phone page + TV page over the local Worker) |
+| 2. Two cars reach the same box in the same step: exactly one gets it (the closer one); the box is gone until it respawns 3 s later; a car already holding an item gets nothing | tested (unit test) |
+| 3. Rocket homes in on the car one place ahead, in another lane, and spins it out once; leader's rocket (no target) flies on and expires without hitting its owner | tested (unit tests + headless Chrome: target spun out) |
+| 4. Shield blocks one rocket and one bomb, then pops; the next hit lands | tested (unit test) |
+| 5. Banana: spin-out, banana used up. Oil: slip (no spin), one hit per pass, oil stays until it dries up | tested (unit test) |
+| 6. Star blocks rocket, bomb, banana and oil; ramming a car with the star spins it out once | tested (unit test) |
+| 7. Player disconnects while their rocket flies: it keeps going and lands exactly once | tested (unit test with the race logic's CPU take-over) |
+| 8. Four players using items constantly for 60 s: no double hits, no growing pile of objects, physics stays finite | tested (unit test); in the browser: 20 s of 4 cars spamming items, no errors, heap didn't grow, objects cleaned up |
+| 9. A dropped player's item is kept and used by the CPU; a returning player can use items straight away; a reloaded phone page shows the item it holds | tested (unit test + headless Chrome: phone reloaded mid-race, button showed "Shield") |
+| 10. After every effect expires: all timers 0, no active effect, cars back up to normal speed | tested (unit test) |
+| Item distribution: leader never gets rocket/star/bomb, last place gets them ~half the time, no strong repeats | tested (unit test, 4000 rolls per place) |
+| Magnet: coins fly visibly to the car over several frames | tested (unit test) |
+| Full races with items on all three tracks still finish; CPUs pick up and use items | tested (unit test) |
+| Relay check: unknown button bits dropped, steering clamped, ITEM bit only while racing | tested by reading the code; not separately unit-tested (the Worker has no unit tests) |
+| Item visuals: boxes (rainbow, floating, spinning, glow, shrink on pickup, pop back), coins, banana, oil, rocket + trail, bomb + blinking fuse, explosion, shield bubble, star colours, magnet ring, boost trail + wider camera | tested (screenshots in headless Chrome) |
+| CPU cost per frame of items + effects with 4 players | tested: race logic 0.17 ms per physics step, item visuals 0.13 ms, particles 0.09 ms per frame (headless Chrome). **Real FPS on the TV computer: needs manual test by me** (press `D`) |
+| Sounds play, aren't too loud, don't pile up | code checked (voice cap, per-sound gap, compressor); **listening: needs manual test by me** (headless Chrome has no speakers) |
+| Phone ITEM button on real phones (size, thumb reach, vibration) | **needs manual test by me** |
+| Drift switch: steering the other way while holding DRIFT swaps sides; charge kept; driftSide eases through the middle (no snap); body turns ≤ 0.05 rad per frame; keeps ≥ 80 % speed; at most one switch per 0.4 s when wiggling; release pays the boost | tested (unit test, both directions) |
+| Drift switch from the phone: touch-steer left + DRIFT, then steer right: TV switches sides; phone shows ◀◀ DRIFT then DRIFT ▶▶ in the mini-turbo colour; sparks on the outside wheel, skid marks, smoke | tested (headless Chrome phone page; screenshots) |
+| How drifting and switching feel | **needs manual test by me** |
+| Phones that send nothing for 7 s (tilt held still inside the dead zone) were being dropped as "stale" | **bug found and fixed**: the room read the heartbeat time with the wrong API. Tested: a browser phone stayed connected for 40 s without input (before the fix it was dropped every ~7.5 s) |
+| Boost overshoot: boosts pushed cars past the boost top speed (to ~180 km/h) | **bug found and fixed**: boosts now stop at the boost top speed (137 km/h) |
+
 ## Later phases
 
 | Test | Status |
 |---|---|
-| Items, sounds, particles, leaderboard | not built yet (Phase 3) |
-| Menus, more tracks and karts | not built yet (Phase 4) |
-| Items, sounds, particles, leaderboard | not built yet (Phase 3) |
+| Leaderboard | not built yet |
 | Menus, more tracks and karts | not built yet (Phase 4) |

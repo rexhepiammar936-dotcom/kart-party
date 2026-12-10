@@ -100,6 +100,27 @@ projected hours/day of 4-player racing: 12.59  (target >= 10)
 
 > **Still to do (manual):** the same measurement on the deployed site with real phones. Real tilt data may be noisier or smoother than the simulation, but the token bucket caps it either way. The TV's debug overlay (`D`) shows the live room rate and projected hours. Please note them during a 4-phone test race.
 
+### Items (added after the runs above)
+
+Items add only messages from the TV. Phones already pressed ITEM in the runs above (every 8–16 s). The TV sends one event when an item starts rolling, one when it arrives, one when it's used, and one per hit or block. Hits used to send a vibration message and now send the hit message instead, so that part isn't new.
+
+I counted what those events would be in full 2-lap races with four hard CPUs, as if all four were phones (`ItemSystem` events in Node):
+
+| Track | Item events per second (4 players) |
+|---|---|
+| Meadow GP | 0.46 |
+| Sunset Dunes | 0.37 |
+| Alpine Twist | 1.0 |
+
+Adding the worst of these (1.0 msg/s) to the runs above:
+
+| | msg/s | hours per day |
+|---|---|---|
+| Realistic | 24.6 + 1.0 = 25.6 | ≈ 20.4 h |
+| Worst case | 42.4 + 1.0 = 43.4 | ≈ 12.3 h |
+
+Both are still under 50 msg/s and over 10 h. This is a calculation from the simulation, not a network measurement. Checking it on the deployed site with real phones is part of the manual budget test.
+
 ## Other limits (not the bottleneck)
 
 * **Duration:** a racing room never hibernates (messages arrive constantly), so it's active the whole time: 0.125 GB × 3600 s = 450 GB-s per room-hour, so 13,000 ÷ 450 = **28.9 room-hours per day**. Fine for 10+ hours of one room. (Two rooms racing at the same time use both budgets twice as fast.) Idle rooms hibernate and cost nothing. The Stats object wakes briefly once a minute per active room.

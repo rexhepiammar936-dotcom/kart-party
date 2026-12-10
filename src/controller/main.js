@@ -3,6 +3,8 @@ import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONS
 import { InputSender } from '../shared/input-sender.js';
 import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '../shared/net-util.js';
 import { Tilt, angleToSteer } from './tilt.js';
+import { ITEM_DEFS } from '../game/items.js';
+import { KART } from '../game/tuning.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const s of ['scrMsg', 'scrJoin', 'scrPad']) $(s).hidden = s !== id; updateRotate(); };
@@ -135,6 +137,7 @@ function onMessage(m) {
       const me = b.p.find((x) => x[0] === mySlot);
       if (me) sender.onAck(me[1], me[2]);
       setRaceInfo(b.st, me);
+      onBroadcastItems(b.st, me);
       if (sender.rttSmoothed) setConn(true, `${Math.round(sender.rttSmoothed)} ms`);
       break;
     }
@@ -143,6 +146,10 @@ function onMessage(m) {
       if (d.haptic) vibrate(d.haptic);
       if (d.cd != null) flash(d.cd > 0 ? String(d.cd) : 'GO!');
       if (d.fin) flash(`Finished ${ordinal(d.fin)}!`, 3500);
+      if (d.it !== undefined) { setItem(d.it); itemEventAt = performance.now(); }
+      if (d.used) { fireAnim(); if (d.dur) setEffect(d.used, d.dur, d.dur); }
+      if (d.hit) { flash(d.hit === 'oil' ? 'Slipping!' : 'Spun out!', 900); setEffect(d.hit === 'oil' ? 'oil' : 'spin', 1.5, 1.5); }
+      if (d.blk) flash(d.blk === 'shield' ? 'Shield blocked it!' : 'Star!', 900);
       break;
     }
   }
@@ -202,11 +209,99 @@ function updateButtons() {
   }
   document.querySelectorAll('.pbtn').forEach((el) => el.classList.toggle('active', [...held.values()].includes(el.dataset.btn)));
   $('pauseBtn').classList.toggle('active', [...held.values()].includes('PAUSE'));
+  $('itemBtn').classList.toggle('active', [...held.values()].includes('ITEM'));
+  updateDriftPrediction(mask);
 }
 
-function bindButton(el, name) {
+// ---------- items on the phone ----------
+// The TV decides everything (pickups, rolls, hits). The phone shows what the TV said: instantly via
+// one-off events ('it' = item in hand, 'used', 'hit', 'blk'), and every broadcast as a backstop.
+let itemNow = '';
+let itemEventAt = 0;
+let effect = null;          // {id, left, total, at}
+const ROLL = Object.keys(ITEM_DEFS);
+const RING_COLORS = { star: '#ffd84a', shield: '#58d2ff', mushroom: '#ff9a2e', magnet: '#6fd6ff', spin: '#ff5a5a', oil: '#ff5a5a' };
+function setItem(it) {
+  it = it || '';
+  if (it === itemNow) return;
+  itemNow = it;
+  const btn = $('itemBtn');
+  btn.classList.toggle('off', !it);
+  btn.classList.toggle('rolling', it === '?');
+  btn.classList.toggle('ready', !!it && it !== '?');
+  $('itemIcon').textContent = it && it !== '?' ? ITEM_DEFS[it]?.icon || '?' : '';
+  $('itemName').textContent = !it ? 'No item' : it === '?' ? '…' : it === 'bomb' ? 'Bomb · +BRAKE = back' : ITEM_DEFS[it]?.name || it;
+  btn.setAttribute('aria-label', it && it !== '?' ? `Use ${ITEM_DEFS[it]?.name}` : 'No item');
+  if (it && it !== '?') vibrate([15, 25, 15]);
+}
+function fireAnim() {
+  const btn = $('itemBtn');
+  btn.classList.remove('fire'); void btn.offsetWidth; btn.classList.add('fire');
+  setTimeout(() => btn.classList.remove('fire'), 450);
+}
+function setEffect(id, left, total) { effect = id ? { id, left, total: total || left, at: performance.now() } : null; }
+function onBroadcastItems(state, me) {
+  if (state !== 'racing' || !me) { if (state !== 'racing') { setItem(''); setEffect(null); driftShown = 0; } return; }
+  // Events are newer than a broadcast that was already on its way, so give them a moment.
+  if (performance.now() - itemEventAt > 600 && me[5] !== undefined) setItem(me[5]);
+  if (me[7]) setEffect(me[7], me[8] / 10, me[9] / 10); else if (me[7] === '' && performance.now() - itemEventAt > 600) setEffect(null);
+  tvDrift = me[10] || 0; tvDriftAt = performance.now();
+}
+function renderItemUi() {
+  const btn = $('itemBtn');
+  if (itemNow === '?') $('itemIcon').textContent = ITEM_DEFS[ROLL[Math.floor(performance.now() / 90) % ROLL.length]].icon;
+  let p = 0;
+  if (effect) {
+    const left = effect.left - (performance.now() - effect.at) / 1000;
+    if (left <= 0) effect = null; else p = left / effect.total;
+  }
+  btn.style.setProperty('--p', p.toFixed(3));
+  if (effect) btn.style.setProperty('--ring-col', RING_COLORS[effect.id] || '#fff');
+}
+
+// ---------- drift direction ----------
+// Shown at once from the phone's own steering (same rule the TV uses: drift starts toward the side you
+// steer, switches after steering the other way past driftSwitchSteer for driftSwitchHold seconds),
+// then corrected by the TV's broadcast (which also tells the mini-turbo colour).
+let driftShown = 0, driftPressAt = 0, switchHold = 0, lastSwitch = 0, tvDrift = 0, tvDriftAt = 0, lastDriftTick = 0;
+function updateDriftPrediction(mask) {
+  const down = !!(mask & BTN.DRIFT);
+  if (down && !driftPrev) driftPressAt = performance.now();
+  if (!down) driftShown = 0;
+  driftPrev = down;
+}
+let driftPrev = false;
+function tickDrift() {
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - (lastDriftTick || now)) / 1000);
+  lastDriftTick = now;
+  if (driftPrev) {
+    if (!driftShown && now - driftPressAt < 600 && Math.abs(steerNow) > KART.driftMinSteer) { driftShown = Math.sign(steerNow); lastSwitch = now; }
+    if (driftShown) {
+      if (steerNow * driftShown < -KART.driftSwitchSteer) switchHold += dt; else switchHold = 0;
+      if (switchHold >= KART.driftSwitchHold && now - lastSwitch > KART.driftSwitchCooldown * 1000) { driftShown = -driftShown; switchHold = 0; lastSwitch = now; vibrate(10); }
+      // The TV says we're not drifting (too slow, on grass...) or drifting the other way: trust it.
+      if (now - tvDriftAt < 700 && now - lastSwitch > 700) {
+        if (!tvDrift && now - driftPressAt > 900) driftShown = 0;
+        else if (tvDrift && Math.sign(tvDrift) !== driftShown) driftShown = Math.sign(tvDrift);
+      }
+    }
+  }
+  const el = $('driftInd');
+  el.hidden = !driftShown;
+  if (driftShown) {
+    const lvl = Math.max(0, Math.abs(tvDrift) - 1);
+    const txt = driftShown > 0 ? 'DRIFT ▶▶' : '◀◀ DRIFT';
+    if (el.textContent !== txt) el.textContent = txt;
+    el.style.setProperty('--dcol', lvl ? '#' + KART.miniTurbo[lvl - 1].color.toString(16).padStart(6, '0') : '#fff');
+  }
+}
+
+function bindButton(el, name, allow) {
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    e.stopPropagation();
+    if (allow && allow() === false) return;
     try { el.setPointerCapture(e.pointerId); } catch {}
     held.set(e.pointerId, name);
     updateButtons();
@@ -219,6 +314,12 @@ function bindButton(el, name) {
 }
 document.querySelectorAll('.pbtn').forEach((el) => bindButton(el, el.dataset.btn));
 bindButton($('pauseBtn'), 'PAUSE');
+bindButton($('itemBtn'), 'ITEM', () => {
+  // Only an item in hand can be used; otherwise the button is disabled (sends nothing).
+  if (!itemNow || itemNow === '?') { vibrate(8); return false; }
+  fireAnim();
+  return true;
+});
 
 // Steering
 const tilt = new Tilt();
@@ -308,7 +409,11 @@ function loop() {
     steerNow = touchSteer;
   }
   sender.setSteer(steerNow);
-  if (!$('scrPad').hidden) $('wheel').style.transform = `rotate(${steerNow * 90}deg)`;
+  if (!$('scrPad').hidden) {
+    $('wheel').style.transform = `rotate(${steerNow * 90}deg)`;
+    renderItemUi();
+    tickDrift();
+  }
 }
 setInterval(() => { loop(); if (joined && ws?.readyState === 1) sender.tick(); }, 20);
 
