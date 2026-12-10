@@ -41,7 +41,11 @@ export class RaceLogic {
       this.karts.push(k);
       this.drivers.push(new CpuDriver(k, this.difficulty, this.rng));
     }
-    const order = [...this.karts].sort((a, b) => (b.human - a.human) || a.slot - b.slot);
+    // Grid: opts.grid = slots from pole position backwards (the game passes a random order for the first
+    // race, then the finishing order of the previous race). Without it: humans first, then by slot.
+    const order = Array.isArray(opts.grid) && opts.grid.length === 4 && new Set(opts.grid).size === 4
+      ? opts.grid.map((s) => this.karts[s])
+      : [...this.karts].sort((a, b) => (b.human - a.human) || a.slot - b.slot);
     order.forEach((k, row) => {
       const back = 6 + row * 6;
       k.place(track, this.L - back, row % 2 ? 4.5 : -4.5);

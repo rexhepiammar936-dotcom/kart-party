@@ -21,6 +21,7 @@ export { layoutViewports };
 
 const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
 const INTRO_SECONDS = 3.5;
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const smooth = (u) => u * u * (3 - 2 * u);
 const ROLL_ICONS = Object.keys(ITEM_DEFS);
 const EFFECT_LABEL = { star: '⭐ Star', spin: '💫 Spun out', oil: '🛢️ Slipping', mushroom: '🍄 Boost', shield: '🛡️ Shield', magnet: '🧲 Magnet' };
@@ -121,7 +122,11 @@ export class Game {
   start() {
     sfx.stopEngines();
     this.humans = this.room.players.map((p, i) => (p?.connected ? i : -1)).filter((i) => i >= 0);
+    // Starting grid: random for the first race; after that, the finishing order of the last race
+    // (a rematch here, or the next race of a cup via this.gp.grid).
+    const grid = this.lastOrder || this.gp?.grid || shuffle([0, 1, 2, 3]);
     this.race = new RaceLogic(this.track, {
+      grid,
       laps: this.opts.laps, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
       cars: this.room.players.map((p) => p?.car || 'balanced'), catchUp: !!this.opts.catchUp,
       grip: WEATHER[this.opts.weather]?.grip || 1,
@@ -739,6 +744,8 @@ export class Game {
 
   showResults() {
     this.room.setState('results');
+    this.lastOrder = this.race.results().map((x) => x.slot); // next race's grid
+    if (this.gp) this.gp.grid = this.lastOrder;
     this.showPodium();
     if (this.gp) return this.showCupResults();
     const rows = this.race.results().map((x) => `<tr data-slot="${x.slot}"><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
@@ -951,7 +958,8 @@ export class Game {
 
   nextCupRace(again = false) {
     const gp = this.gp;
-    const next = again ? { cup: gp.cup, index: 0, points: [0, 0, 0, 0] } : { ...gp, index: gp.index + 1, points: [...gp.points] };
+    // The grid follows the last finishing order, also when the cup starts again.
+    const next = again ? { cup: gp.cup, index: 0, points: [0, 0, 0, 0], grid: gp.grid } : { ...gp, index: gp.index + 1, points: [...gp.points] };
     if (!this.room.anyPhoneConnected()) return this.exit();
     this.destroy();
     this.onNext?.(next);

@@ -74,3 +74,10 @@ test('split-screen layouts', () => {
   assert.ok(three.spare);
   assert.equal(layoutViewports(4, 1600, 900).views.length, 4);
 });
+
+test('grid: given an order, the first slot starts on pole and the rest line up behind it', () => {
+  const race = new RaceLogic(track, { laps: 1, humans: new Set([0, 1]), grid: [3, 1, 0, 2], rng: seeded() });
+  const byDist = [...race.karts].sort((a, b) => b.dist - a.dist).map((k) => k.slot);
+  assert.deepEqual(byDist, [3, 1, 0, 2]);
+  assert.deepEqual(race.order.map((k) => k.slot), [3, 1, 0, 2], 'positions match the grid before the start');
+});
