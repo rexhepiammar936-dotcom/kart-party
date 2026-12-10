@@ -75,7 +75,7 @@ export const RACE = {
   catchUpGap: 25,         // catch-up option: no help within this many metres of the leading player...
   catchUpFull: 250,       // ...full help this far behind (on top of the gap)
   catchUpMax: 0.08,       // ...which is +8 % top speed
-  finishGrace: 45,        // the race ends this long after the first kart finishes (or when all humans are done)
+  finishGrace: 20,        // the race ends this long after the first kart finishes (or when all humans are done)
   checkpoints: 8,
 };
 

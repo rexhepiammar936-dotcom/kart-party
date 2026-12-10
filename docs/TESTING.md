@@ -61,7 +61,7 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | 2-player side-by-side and stacked layouts | tested (unit test of the layout maths); stacked visually: needs manual test by me |
 | CPU racers finish 3 laps on easy/normal/hard without getting stuck; harder is faster | tested (unit tests: headless races, ≤ 1 respawn) |
 | Laps, checkpoints in order, positions, finish times, best lap | tested (unit tests + headless Chrome results screen) |
-| Race ends 45 s after the first finisher even if a human never finishes | tested (unit test) |
+| Race ends 20 s after the first finisher even if a human never finishes | tested (unit test) |
 | Disconnect mid-race → "CPU driving" on that screen; reconnect → control back | tested (headless Chrome: phones killed mid-race, then rejoined) |
 | Rematch (Enter) and back to lobby | tested (headless Chrome) |
 | Each player gets a different kart colour | tested (headless Chrome: two phones asking for the same colour got different ones) |

@@ -57,7 +57,7 @@ test('a human kart is driven by its inputs; a disconnected human is driven by th
   assert.ok(race.karts[0].dist > 100, 'CPU drove the disconnected player\'s kart');
 });
 
-test('race ends 45 s after the first finisher even if a human never finishes', () => {
+test('race ends 20 s (RACE.finishGrace) after the first finisher even if a human never finishes', () => {
   const race = new RaceLogic(track, { laps: 1, difficulty: 'normal', humans: new Set([0]), rng: seeded() });
   const t = run(race, () => ({ steer: 0, accel: false, brake: false, drift: false }), 200);
   assert.equal(race.state, 'finished');
