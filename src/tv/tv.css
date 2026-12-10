@@ -196,3 +196,4 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .shared-map canvas { opacity: 0.55; filter: none; }
 .mm-order { background: #0003; opacity: 0.85; }
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 5.8em; text-shadow: 0 0.08em 0.2em #000c; }
+.shared-map .mm-order { display: none; } /* the race order is in each view's corner already */
