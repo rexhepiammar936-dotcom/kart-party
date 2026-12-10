@@ -1,3 +1,5 @@
+import '@fontsource-variable/saira/standard.css';
+import '@fontsource-variable/saira/standard-italic.css';
 // Phone controller.
 import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST , CAR_TYPES, cleanCar } from '../shared/config.js';
 import { InputSender } from '../shared/input-sender.js';
@@ -60,21 +62,54 @@ function buildCars(el, onPick) {
 }
 
 // ---------- colour pickers ----------
-function buildColors(el, onPick) {
+// Colours other players already have: colour -> their name. Filled from /api/room (join screen) and the
+// room's 'cols' messages (after joining). A taken colour is crossed out and can't be picked.
+const taken = new Map();
+const COLOR_NAMES = { '#e6402e': 'Red', '#2e7de6': 'Blue', '#f2c12e': 'Yellow', '#36b24a': 'Green', '#a24be0': 'Purple', '#f07e1f': 'Orange', '#1fc4c4': 'Teal', '#e84aa6': 'Pink' };
+const colorPickers = []; // [el, onPick, noteEl]
+function buildColors(el, onPick, noteEl) {
+  if (!colorPickers.some(([e]) => e === el)) colorPickers.push([el, onPick, noteEl]);
+  else colorPickers.find(([e]) => e === el)[1] = onPick;
   el.innerHTML = '';
   for (const c of PLAYER_COLORS) {
+    const who = taken.get(c);
     const b = document.createElement('button');
-    b.style.background = c;
+    b.style.setProperty('--c', c);
     b.setAttribute('role', 'radio');
-    b.setAttribute('aria-label', c);
+    b.setAttribute('aria-label', who ? `${COLOR_NAMES[c] || c}, taken by ${who}` : COLOR_NAMES[c] || c);
     b.setAttribute('aria-checked', String(c === profile.color));
+    b.disabled = !!who;
+    if (who) { b.classList.add('taken'); b.innerHTML = `<span class="who">${esc(who)}</span>`; }
     b.addEventListener('click', () => {
+      if (taken.has(c)) return;
       profile.color = c;
       saveProfile();
       el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      if (noteEl) noteEl.textContent = '';
       onPick?.();
     });
     el.appendChild(b);
+  }
+}
+const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+/** New list of taken colours: redraw the pickers; if ours was taken, move to the first free one. */
+function setTaken(list) {
+  taken.clear();
+  for (const [c, n] of list) taken.set(c, n);
+  let note = '';
+  if (taken.has(profile.color)) {
+    const was = profile.color;
+    const free = PLAYER_COLORS.find((c) => !taken.has(c));
+    if (free) {
+      profile.color = free; saveProfile();
+      note = `${COLOR_NAMES[was] || 'That colour'} is taken by ${taken.get(was)}`;
+      if (joined) sendProfile();
+    }
+  }
+  for (const [el, onPick, noteEl] of colorPickers) {
+    if (!el.isConnected || el.closest('[hidden]')) continue;
+    buildColors(el, onPick, noteEl);
+    if (noteEl && note) noteEl.textContent = note;
   }
 }
 
@@ -153,6 +188,7 @@ function onMessage(m) {
       break;
     }
     case 'tv': $('tvBanner').hidden = !!m[1]; break;
+    case 'cols': setTaken(m[1].map((x, i) => (x && i !== mySlot ? x : null)).filter(Boolean)); break;
     case 'prof': profile.name = m[1]; profile.color = m[2]; if (m[3]) profile.car = m[3]; applyIdentity(); break;
     case 'b': {
       const b = m[1];
@@ -488,7 +524,8 @@ $('gearBtn').addEventListener('click', () => {
   $('sens').value = settings.sens; $('dead').value = settings.dead;
   $('auto').checked = settings.auto; $('vib').checked = settings.vib; $('autoCenter').checked = settings.autoCenter;
   $('nameEdit').value = profile.name;
-  buildColors($('colorsEdit'), sendProfile);
+  $('colorNote2').textContent = '';
+  buildColors($('colorsEdit'), sendProfile, $('colorNote2'));
   buildCars($('carsEdit'), sendProfile);
   $('scrSettings').hidden = false;
 });
@@ -526,9 +563,22 @@ if (!code) {
 } else {
   $('joinCode').textContent = code;
   $('nameInput').value = profile.name;
-  buildColors($('colors'));
+  buildColors($('colors'), null, $('colorNote'));
   buildCars($('cars'));
   show('scrJoin');
+  // Ask the room which colours are taken while this screen is open (one small request every 4 s).
+  const checkRoom = async () => {
+    if ($('scrJoin').hidden || joined) return;
+    try {
+      const r = await (await fetch(`/api/room?code=${code}&uuid=${encodeURIComponent(myUuid)}`, { cache: 'no-store' })).json();
+      $('roomNote').hidden = r.ok && !r.full;
+      if (!r.ok && !r.error) $('roomNote').textContent = `Room ${code} isn't open. Check the code on the TV.`;
+      else if (r.full) $('roomNote').textContent = 'This room is full (4 players).';
+      if (r.ok) setTaken(r.taken || []);
+    } catch { /* offline: the Join button reports problems */ }
+    setTimeout(checkRoom, 4000);
+  };
+  checkRoom();
   // Returning player (e.g. page refresh mid-race): skip the form only if they joined this room before.
   const last = store.get('kp_last_room', null);
   if (last?.code === code && Date.now() - last.at < 3 * 3600 * 1000 && profile.name) {

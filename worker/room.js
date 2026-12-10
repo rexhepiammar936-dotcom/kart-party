@@ -27,6 +27,11 @@ function uniqueColor(players, slot, wanted) {
   return PLAYER_COLORS.find((c) => !taken.has(c)) || wanted;
 }
 
+/** Is `c` used by another player (not the one in `slot`)? */
+function colorTaken(players, slot, c) {
+  return players.some((p, i) => p && i !== slot && p.color === c);
+}
+
 function newCounts() {
   return { msgs: 0, connects: 0, reconnects: 0, errors: 0, alarms: 0, internal: 0, raceMs: 0, races: 0, peakPlayers: 0, rttSum: 0, rttN: 0 };
 }
@@ -64,6 +69,10 @@ export class Room extends DurableObject {
     for (const ws of this.phones()) try { ws.send(str); } catch {}
   }
 
+  /** Every place's colour and name, so phones can show which colours are taken. */
+  colsMsg() { return JSON.stringify(['cols', (this.room?.players || []).map((p) => p && [p.color, p.name])]); }
+  sendCols() { if (this.room) this.sendPhones(this.colsMsg()); }
+
   connectedCount() {
     return this.room ? this.room.players.filter((p) => p && p.connected).length : 0;
   }
@@ -81,6 +90,18 @@ export class Room extends DurableObject {
       this.sendTv(['opts', o]);
       this.ctx.waitUntil(this.flushStats(false));
       return Response.json({ ok: true, gameOpts: this.room.gameOpts, tv: !!this.tv() });
+    }
+
+    // Join screen (before the phone connects): which colours are taken, by whom. The phone's own place
+    // (same uuid, e.g. rejoining) doesn't count. Also tells the phone whether the room exists and is full.
+    if (url.pathname === '/internal/colors') {
+      if (!this.room) return Response.json({ ok: false });
+      this.counts.internal++;
+      const uuid = url.searchParams.get('uuid') || '';
+      const mine = this.room.players.findIndex((p) => p && p.uuid === uuid);
+      const taken = this.room.players.map((p, i) => (p && i !== mine ? [p.color, p.name] : null)).filter(Boolean);
+      const full = mine < 0 && this.room.players.every((p) => p && (p.connected || this.room.state !== 'lobby'));
+      return Response.json({ ok: true, taken, full });
     }
 
     // Admin page: this room's live status (asked on every admin refresh, so it is never out of date).
@@ -117,6 +138,7 @@ export class Room extends DurableObject {
         try { ws.send(JSON.stringify(['err', 'kicked'])); ws.close(4005, 'kicked'); } catch {}
       }
       this.sendTv(['leave', slot, 'kicked', true]);
+      this.sendCols();
       this.ctx.waitUntil(this.flushStats(false));
       return Response.json({ ok: true, name: p.name });
     }
@@ -219,6 +241,7 @@ export class Room extends DurableObject {
       slot, name, color, car, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
     }]));
     this.sendTv(['join', slot, name, color, reconnect, car]);
+    this.sendCols();
     this.ctx.waitUntil(this.flushStats(false));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -252,15 +275,18 @@ export class Room extends DurableObject {
         this.room.players[att.slot] = null;
         await this.save();
         this.sendTv(['leave', att.slot, 'left', true]);
+        this.sendCols();
         try { ws.close(1000, 'left'); } catch {}
         this.ctx.waitUntil(this.flushStats(false));
       } else if (m[0] === 'p') {
         p.name = cleanName(m[1]);
-        p.color = uniqueColor(this.room.players, att.slot, cleanColor(m[2], att.slot));
+        const want = cleanColor(m[2], att.slot);
+        if (!colorTaken(this.room.players, att.slot, want)) p.color = want; // taken by someone else: keep the old one
         if (m[3] !== undefined) p.car = cleanCar(m[3]);
         await this.save();
         this.sendTv(['prof', att.slot, p.name, p.color, p.car || 'balanced']);
-        try { ws.send(JSON.stringify(['prof', p.name, p.color, p.car || 'balanced'])); } catch {} // tell the phone if its colour was changed
+        try { ws.send(JSON.stringify(['prof', p.name, p.color, p.car || 'balanced'])); } catch {} // tell the phone if its colour was refused
+        this.sendCols();
       }
     } else if (att.role === 'tv') {
       const str = typeof message === 'string' ? message : '';
@@ -379,6 +405,7 @@ export class Room extends DurableObject {
         this.room.players[att.slot] = null;
         await this.save();
         this.sendTv(['leave', att.slot, reason, true]);
+        this.sendCols();
       } else {
         // During a race (and on the results screen) the slot is kept so the player can reconnect.
         p.connected = false;

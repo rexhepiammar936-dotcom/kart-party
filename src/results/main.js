@@ -1,3 +1,5 @@
+import '@fontsource-variable/saira/standard.css';
+import '@fontsource-variable/saira/standard-italic.css';
 // Public results page: leaderboards per track and the latest races. Data from /api/results (cached 30 s).
 import { TRACK_INFO, fmtTime } from '../shared/results.js';
 import { TrackPath, TRACKS } from '../game/track.js';
@@ -84,7 +86,7 @@ function drawMap() {
   const px = (x) => ox + (x - x0) * sc, pz = (z) => oz + (z - z0) * sc;
   g.clearRect(0, 0, cv.width, cv.height);
   g.lineJoin = 'round';
-  for (const [w, c] of [[15 * sc + 6, '#0b0f1e'], [15 * sc, '#3a4466']]) {
+  for (const [w, c] of [[15 * sc + 6, '#ecebe4'], [15 * sc, '#45484f']]) {
     g.lineWidth = w; g.strokeStyle = c; g.beginPath();
     for (let i = 0; i <= t.n; i += 4) { const j = i % t.n; i ? g.lineTo(px(t.x[j]), pz(t.z[j])) : g.moveTo(px(t.x[j]), pz(t.z[j])); }
     g.closePath(); g.stroke();
@@ -101,7 +103,7 @@ function drawMap() {
   const x = (s[i * 3] + (s[i * 3 + 3] - s[i * 3]) * u) / 10, z = (s[i * 3 + 1] + (s[i * 3 + 4] - s[i * 3 + 1]) * u) / 10;
   g.fillStyle = ghost.color || '#ffd84a'; g.strokeStyle = '#fff'; g.lineWidth = 3;
   g.beginPath(); g.arc(px(x), pz(z), 8, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = '#fff'; g.font = 'bold 15px system-ui'; g.fillText(fmtTime(lt), 12, cv.height - 12);
+  g.fillStyle = '#fff'; g.font = "700 15px 'Saira Variable', system-ui"; g.fillText(fmtTime(lt), 12, cv.height - 12);
 }
 requestAnimationFrame(drawMap);
 

@@ -39,6 +39,19 @@ export default {
       }
     }
 
+    // Join screen: taken colours in a room (one Room request; the phone asks when the screen opens and every few seconds).
+    if (p === '/api/room') {
+      const code = validCode(url.searchParams.get('code') || '');
+      if (!code) return Response.json({ ok: false }, { status: 404 });
+      const uuid = String(url.searchParams.get('uuid') || '').slice(0, 64);
+      try {
+        const r = await env.ROOM.get(env.ROOM.idFromName(code)).fetch(`https://room/internal/colors?uuid=${encodeURIComponent(uuid)}`);
+        return Response.json(await r.json(), { headers: { 'Cache-Control': 'no-store' } });
+      } catch (e) {
+        return Response.json({ ok: false, error: isLimitError(e) ? 'daily_limit' : 'room_error' }, { status: 503 });
+      }
+    }
+
     if (p === '/api/config') {
       return Response.json({ publicUrl: env.PUBLIC_URL || '' }, { headers: { 'Cache-Control': 'no-store' } });
     }

@@ -248,3 +248,14 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Everything still works: custom cup list, admin settings, CPUs off, start race | tested (browser lobby tests, unit tests) |
 | Look on your real TV | needs manual test by you |
 | Custom cup: the race card lists the races in order (long lists end with "and N more") and has an "Edit races" button that opens the list | tested (browser: button opens the race list; screenshots) |
+
+## Phone and results page in the track look; taken colours
+
+| Item | Status |
+|---|---|
+| Phone join screen, controller, settings and messages use the lobby's look (asphalt, road paint, amber, Saira) | tested (screenshots on a 390×844 phone, portrait and landscape) |
+| Taken colours: the join screen asks the room every 4 s; after joining the room sends updates on every join, leave, kick and colour change. A taken colour is crossed out with the owner's name and can't be picked | tested (browser phone with 2 simulated phones: both colours crossed out, click ignored, settings sheet shows them too) |
+| If your saved colour is taken, the phone switches to the first free one and says who has it | tested (same test: "Green is taken by Bot 1") |
+| The room refuses a colour change to a taken colour (keeps the old colour) | tested (code check; network tests pass) |
+| Results page in the same look | tested (screenshot) |
+| On real phones (iPhone and Android) | needs manual test by you |
