@@ -195,3 +195,12 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Test | Status |
 |---|---|
 | Menus, more tracks and karts | not built yet (Phase 4) |
+
+## Arcology city and new victory podium
+
+| Item | Status |
+|---|---|
+| City Circuit towers built from the Arcology pack (19 CC0 models): stacked sections, kept clear of the track, facing it | tested (browser screenshots, day and night, 2 players) |
+| City at night: tower windows and glow strips light up, and switch back for the next day race | tested (screenshots; materials restored in `dispose`) |
+| New podium: stage with spotlights, turntable for the winner, trophy, big screen with the winner's name, confetti and fireworks, framed beside the results card | tested (browser screenshot, no console errors) |
+| Frame rate on City Circuit with 4 players on a real TV computer | needs manual test by you |

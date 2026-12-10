@@ -174,8 +174,16 @@ export class Atmosphere {
     if (fx === 'leaves') this.leaves = true;
     if (fx === 'snow') this.snowing = true;
     // City at night: the windows light up
+    // City at night: windows and lamps light up
     const city = this.trackRoot.getObjectByName('city');
-    if (city && this.night) city.userData.windowMat.emissiveIntensity = 1.1;
+    if (city && this.night) {
+      // (the models' materials are shared between races: remember the day values and restore them in dispose)
+      this.restoreMats = (city.userData.nightMats || []).map((m) => [m, m.emissive.clone(), m.emissiveIntensity]);
+      for (const m of city.userData.nightMats || []) {
+        if (m.name === 'glow') m.emissiveIntensity = 3;
+        else { m.emissive.set(0xffd9a0); m.emissiveIntensity = 0.35; }
+      }
+    }
   }
 
   /** Per frame. cams = the active cameras; particles = {flames, sparks, smoke}. */
@@ -247,6 +255,7 @@ export class Atmosphere {
 
   dispose() {
     this.group.parent?.remove(this.group);
+    for (const [m, e, i] of this.restoreMats || []) { m.emissive.copy(e); m.emissiveIntensity = i; }
     for (const sp of this.spots || []) { sp.parent?.remove(sp); sp.target.parent?.remove(sp.target); sp.dispose?.(); }
     for (const d of this.disposables) d.dispose?.();
   }

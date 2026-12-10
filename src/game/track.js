@@ -39,7 +39,7 @@ export const TRACKS = {
   },
   city: {
     name: 'City Circuit',
-    theme: { ground: '#9a9ea5', grassA: '#6f7a66', grassB: '#68725f', bank: '#8d9198', sky: 0xb9cfe3, trees: 24, fx: 'city' },
+    theme: { ground: '#9a9ea5', grassA: '#6f7a66', grassB: '#68725f', bank: '#8d9198', sky: 0xb9cfe3, trees: 0, fx: 'city' },
     pieces: ["SF", "S20", "S20", "L90", "S:10", "R90", "S:10", "L90", "S20", "S20", "S20", "S20", "S20", "S:10", "L90", "S20", "S20", "S20", "L90", "S20", "S20", "S20", "R90", "S:10", "L90", "S20", "S20", "S20", "L90"],
   },
   snow: {

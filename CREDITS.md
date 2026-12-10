@@ -45,3 +45,11 @@ Two more racers from the same 3dassets.dev "Formula Race Cars and Grand Prix Cir
 * `public/models/gp/wedge-airbox-racer.glb`: the **Grip** car.
 
 The **Balanced** car is still the high-nose racer.
+
+## City Circuit
+
+Towers (podium base, floors, crowns, spire), skybridge and street props (kiosk, signage pylon, canopy shelter, bollards, wind turbine, water column, vent stack) come from the 3dassets.dev pack **"Arcology Towers and Skyways"**:
+
+* License: CC0 1.0 (free to use, no attribution required).
+* Files: `public/models/arcology/` (19 models, about 1 MB).
+* Checked: 2026-12-10.

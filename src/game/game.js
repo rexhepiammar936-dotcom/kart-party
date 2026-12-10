@@ -10,6 +10,7 @@ import { ItemVisuals } from './item-visuals.js';
 import { ItemSystem, ITEM_DEFS, ROLL_IDS } from './items.js';
 import { Sfx } from './audio.js';
 import { Atmosphere, WEATHER } from './atmosphere.js';
+import { Podium } from './podium.js';
 import { TRACK_INFO, CUPS, pointsFor } from '../shared/results.js';
 
 /** One sound player for the whole page (browsers limit audio contexts). */
@@ -849,79 +850,20 @@ export class Game {
     g.mat.opacity = 0.28 + 0.06 * Math.sin(performance.now() / 250);
   }
 
-  // ---- podium: the top three on the steps, in a small scene of its own, with confetti ----
+  // ---- podium: the victory stage with the top three (src/game/podium.js) ----
   showPodium() {
-    if (!this.podium) this.buildPodium();
-    const P = this.podium;
-    for (const o of P.cars) o.root.parent?.remove(o.root);
+    if (!this.podium) {
+      const title = this.gp ? `${CUPS[this.gp.cup].name} · ${this.track.def.name}` : this.track.def.name;
+      this.podium = new Podium({ sky: this.track.def.theme.sky, title });
+    }
     const top = this.race.results().slice(0, 3);
-    const spots = [[0, 2.0], [-4.4, 1.35], [4.4, 0.85]];
-    P.cars = top.map((x, i) => {
-      const o = this.kartObjs[x.slot];
-      o.root.position.set(spots[i][0], spots[i][1], 0);
-      o.root.rotation.set(0, i === 0 ? 0 : i === 1 ? 0.35 : -0.35, 0);
-      o.body.rotation.set(0, 0, 0); o.body.position.y = 0; o.flame.visible = false;
-      P.scene.add(o.root);
-      return o;
-    });
-    P.t = 0;
+    this.podium.show(top.map((x) => ({ obj: this.kartObjs[x.slot], name: this.names[x.slot], color: this.colors[x.slot] })));
     this.podiumOn = true;
     this.hud.classList.add('podium');
   }
 
-  buildPodium() {
-    const scene = new THREE.Scene();
-    const theme = this.track.def.theme;
-    const w = WEATHER[this.opts.weather];
-    const sky = new THREE.Color(theme.sky);
-    if (w?.sky) sky.lerp(new THREE.Color(w.sky), w.mix * 0.7);
-    scene.background = sky;
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x445544, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(10, 20, 15); scene.add(sun);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: theme.grassA }));
-    scene.add(ground);
-    const label = (txt, col) => {
-      const c = document.createElement('canvas'); c.width = c.height = 128;
-      const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#fff'; g.font = 'bold 96px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 70);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-    };
-    [[0, 2.0, '1', '#d9a521'], [-4.4, 1.35, '2', '#8f9bb0'], [4.4, 0.85, '3', '#b0703a']].forEach(([x, h, n, col]) => {
-      const side = new THREE.MeshLambertMaterial({ color: col });
-      const front = new THREE.MeshLambertMaterial({ map: label(n, col) });
-      const box = new THREE.Mesh(new THREE.BoxGeometry(4.2, h, 6.4), [side, side, side, side, front, side]);
-      box.position.set(x, h / 2, 0);
-      scene.add(box);
-    });
-    const cam = new THREE.PerspectiveCamera(40, 1, 0.5, 300);
-    const confetti = new Particles(scene, 700, 0.35, { additive: false, alpha: 1, floor: 0.05 });
-    this.podium = { scene, cam, confetti, cars: [], t: 0 };
-  }
-
   drawPodium(dt) {
-    const P = this.podium;
-    P.t += dt;
-    const W = this.container.clientWidth, H = this.container.clientHeight;
-    // Podium on the left half of the screen (the results card is on the right), slow drift.
-    P.cam.aspect = W / H; P.cam.updateProjectionMatrix();
-    // Frame the podium (x -6.5..6.5) in the left part of the screen whatever the screen shape.
-    // The podium plus a margin (x -8.5..6.5) fills the left 45 % of the screen.
-    const halfW = 15 / 0.45 / 2;
-    const dist = halfW / (Math.tan((P.cam.fov * Math.PI) / 360) * P.cam.aspect);
-    const sway = Math.sin(P.t * 0.4) * 1.2;
-    const lookX = -8.5 + halfW;
-    P.cam.position.set(lookX + sway, 5.5, dist);
-    P.cam.lookAt(lookX + sway * 0.5, 2.2, 0);
-    if (Math.random() < dt * 60) {
-      this.tmpColor.setHSL(Math.random(), 0.9, 0.6);
-      P.confetti.emit((Math.random() - 0.5) * 16, 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 2, -2, (Math.random() - 0.5) * 2, 7, this.tmpColor, 0.3, 0.35, 0.4);
-    }
-    P.confetti.update(dt);
-    P.confetti.setViewportHeight(H * this.renderer.getPixelRatio());
-    for (const [i, o] of P.cars.entries()) o.body.position.y = Math.abs(Math.sin(P.t * 3 + i)) * (i === 0 ? 0.25 : 0.1);
-    this.renderer.setScissorTest(false);
-    this.renderer.setViewport(0, 0, W, H);
-    this.renderer.render(P.scene, P.cam);
+    this.podium.draw(this.renderer, dt, this.container.clientWidth, this.container.clientHeight);
   }
 
   /** Grand Prix: race result with points, then the cup standings; next race or the final ranking. */
@@ -981,7 +923,7 @@ export class Game {
 
   destroy() {
     this.atmo?.dispose();
-    if (this.podium) { this.podium.confetti.dispose(); this.podium.scene.traverse((m) => { m.geometry?.dispose?.(); }); }
+    this.podium?.dispose();
     sfx.stopEngines();
     this.running = false;
     removeEventListener('resize', this.onResize);

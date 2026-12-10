@@ -408,51 +408,71 @@ export function buildTrackScene(track, models) {
     });
   }
   root.add(...trees);
-  if (theme.fx === 'city') root.add(buildCity(track, W, rnd, x0, x1, z0, z1));
+  if (theme.fx === 'city') root.add(buildCity(track, models, W, rnd, x0, x1, z0, z1));
   root.userData = { island, lamps, lampPosts, groundY: GROUND_Y };
 
   return root;
 }
 
 /**
- * City blocks: instanced boxes (buildings) with a window texture, kept clear of the track.
- * One draw call. At night the windows glow (the material's emissive map).
+ * City Circuit: towers stacked from the arcology pack's 8 m sections (podium base, a mix of floors,
+ * then a crown or a setback with a slim spire), plus street props between the barriers and the towers.
+ * Each section type is one InstancedMesh per material, so the whole skyline is a few dozen draw calls.
  */
-function buildCity(track, W, rnd, x0, x1, z0, z1) {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#9aa3ae'; g.fillRect(0, 0, 64, 128);
-  for (let y = 6; y < 128; y += 14) for (let x = 5; x < 64; x += 14) {
-    g.fillStyle = Math.random() < 0.45 ? '#ffe7a8' : '#2d3a4c';
-    g.fillRect(x, y, 9, 9);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 4);
-  const emit = new THREE.CanvasTexture(c); emit.wrapS = emit.wrapT = THREE.RepeatWrapping; emit.repeat.set(2, 4);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, emissive: 0xffd890, emissiveMap: emit, emissiveIntensity: 0.15 });
-  const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const list = [];
+function buildCity(track, models, W, rnd, x0, x1, z0, z1) {
+  const group = new THREE.Group();
+  group.name = 'city';
+  const A = (n) => models['arc:' + n];
+  if (!A('podium-base')) return group;
+  const lists = {};
+  const put = (name, x, y, z, yaw) => {
+    (lists[name] ||= []).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1)));
+  };
+  const FLOORS = ['residential-section', 'residential-section', 'terraced-garden-section', 'mechanical-floor', 'atrium-section', 'corner-tower-section'];
+  const towers = [];
   let tries = 0;
-  while (list.length < 140 && tries++ < 6000) {
-    const x = x0 - 120 + rnd() * (x1 - x0 + 240), z = z0 - 120 + rnd() * (z1 - z0 + 240);
+  while (towers.length < 38 && tries++ < 5000) {
+    const x = x0 - 130 + rnd() * (x1 - x0 + 260), z = z0 - 130 + rnd() * (z1 - z0 + 260);
     const nn = track.nearest(x, z);
-    const w = 10 + rnd() * 16, d = 10 + rnd() * 16;
-    if (Math.abs(nn.lat) < W + 14 + Math.max(w, d) / 2) continue;
-    const h = 12 + rnd() * rnd() * 70;
-    list.push([x, z, w, d, h, rnd() * 0.4]);
+    if (Math.abs(nn.lat) < W + 34) continue;                     // podium (24 m) clear of the barriers and props
+    if (towers.some((t) => Math.hypot(t.x - x, t.z - z) < 30)) continue;
+    // Face the track, on a 90-degree grid like a city block
+    const toward = Math.atan2(track.x[nn.i] - x, track.z[nn.i] - z);
+    const yaw = Math.round(toward / (Math.PI / 2)) * (Math.PI / 2);
+    towers.push({ x, z, yaw, near: Math.abs(nn.lat) });
   }
-  const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
-  const col = new THREE.Color();
-  list.forEach(([x, z, w, d, h, ry], i) => {
-    m.compose(v.set(x, -0.4, z), q.setFromEuler(e.set(0, ry, 0)), s.set(w, h, d));
-    mesh.setMatrixAt(i, m);
-    col.setHSL(0.58 + rnd() * 0.1, 0.08 + rnd() * 0.1, 0.55 + rnd() * 0.25);
-    mesh.setColorAt(i, col);
+  for (const t of towers) {
+    put('podium-base', t.x, -0.4, t.z, t.yaw);
+    // Towers further from the track are taller, so the skyline rises away from the road.
+    const floors = 2 + Math.floor(rnd() * 4 + Math.min(6, (t.near - W) / 30));
+    let y = 8 - 0.4;
+    for (let f = 0; f < floors; f++) { put(FLOORS[Math.floor(rnd() * FLOORS.length)], t.x, y, t.z, t.yaw); y += 8; }
+    const top = rnd();
+    if (top < 0.45) put('crown-mast', t.x, y, t.z, t.yaw);
+    else if (top < 0.7) put('crown-landing-deck', t.x, y, t.z, t.yaw);
+    else {
+      put('setback-transition', t.x, y, t.z, t.yaw); y += 8;
+      const spire = 2 + Math.floor(rnd() * 3);
+      for (let f = 0; f < spire; f++) { put('slim-spire-section', t.x, y, t.z, t.yaw); y += 8; }
+    }
+  }
+  // Street props along the outside of the barriers, facing the road
+  const PROPS = ['plaza-kiosk', 'signage-pylon-holographic', 'canopy-shelter', 'bollard-row', 'vertical-wind-turbine', 'water-column', 'fusion-vent-stack'];
+  for (let sAt = 10; sAt < track.length; sAt += 24) {
+    if (rnd() < 0.25) continue;
+    const side = rnd() < 0.5 ? -1 : 1;
+    const p = track.pointAt(sAt, side * (W + 7 + rnd() * 6));
+    const q = track.pointAt(sAt, 0);
+    put(PROPS[Math.floor(rnd() * PROPS.length)], p.x, p.y - 0.4, p.z, Math.atan2(q.x - p.x, q.z - p.z));
+  }
+  for (const [name, list] of Object.entries(lists)) group.add(instanced(A(name), list, { keepOrigin: true }));
+  // Materials the night can light up: 'glow' (lamps, signs) and 'glass' (windows)
+  group.userData.nightMats = [];
+  group.traverse((m) => {
+    if (!m.isMesh) return;
+    if (m.material.name === 'glow' || m.material.name === 'glass') {
+      if (!group.userData.nightMats.includes(m.material)) group.userData.nightMats.push(m.material);
+    }
   });
-  mesh.name = 'city';
-  mesh.userData.windowMat = mat;
-  return mesh;
+  return group;
 }
