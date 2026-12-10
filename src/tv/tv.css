@@ -192,3 +192,7 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .vp.L .vp-speed, .vp.R .vp-speed { bottom: 0.4em; font-size: 1.15em; opacity: 0.9; }
 .vp.L .vp-speed { left: 8.2em; right: auto; } .vp.R .vp-speed { right: 8.2em; left: auto; }
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 3.3em; }
+/* see-through shared minimap; drift label above the bottom row so it never covers the speed */
+.shared-map canvas { opacity: 0.55; filter: none; }
+.mm-order { background: #0003; opacity: 0.85; }
+.vp.L .vp-drift, .vp.R .vp-drift { bottom: 5.8em; text-shadow: 0 0.08em 0.2em #000c; }

@@ -614,7 +614,7 @@ export class Game {
     const g = cv.getContext('2d');
     const px = (x) => ox + (x - minX) * sc, pz = (z) => oz + (z - minZ) * sc;
     g.lineJoin = 'round';
-    for (const [w, col] of [[Math.max(5, size / 16), '#0009'], [Math.max(3, size / 28), '#ffffffd8']]) {
+    for (const [w, col] of [[Math.max(5, size / 16), '#0006'], [Math.max(3, size / 28), '#ffffffb0']]) {
       g.lineWidth = w; g.strokeStyle = col; g.beginPath();
       for (let i = 0; i <= t.n; i += 6) { const j = i % t.n; i ? g.lineTo(px(t.x[j]), pz(t.z[j])) : g.moveTo(px(t.x[j]), pz(t.z[j])); }
       g.closePath(); g.stroke();
