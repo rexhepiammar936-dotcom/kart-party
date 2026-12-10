@@ -2,20 +2,25 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-export const MODEL_NAMES = [
-  'treeLarge', 'treeSmall', 'grandStand', 'grandStandCovered', 'flagCheckers', 'flagRed', 'flagGreen',
-  'bannerTowerRed', 'bannerTowerGreen', 'overheadLights', 'tent', 'tentClosed', 'lightPostLarge', 'pylon', 'pitsGarage', 'radarEquipment',
+// Kenney Racing Kit (CC0): only trees and light posts are still used, for the scenery further out.
+export const MODEL_NAMES = ['treeLarge', 'treeSmall', 'lightPostLarge'];
+// 3dassets.dev "Formula Race Cars and Grand Prix Circuit" (CC0): track pieces, props and the car.
+export const GP_MODELS = [
+  'straight-10m', 'straight-20m', 'start-finish-straight', 'corner-90', 'corner-45', 'hairpin-180',
+  'grandstand-straight', 'pit-garage-bay', 'start-light-gantry', 'tyre-wall-straight', 'marshal-hut', 'media-tower',
+  'hospitality-tent', 'distance-board', 'timing-screen', 'broadcast-camera-crane', 'paddock-motorhome', 'podium', 'energy-barrier',
 ];
 
 const BASE = '/models/racing-kit/';
-// The player's car: "Current ground-effect racer" from 3dassets.dev (CC0), extracted to its own file.
-const CAR_URL = '/models/gp/ground-effect-racer.glb';
+const GP_BASE = '/models/gp/';
+// The players' car: "1990s high-nose racer" from the same 3dassets.dev pack (CC0).
+const CAR_URL = GP_BASE + 'high-nose-racer.glb';
 let cache = null;
 
 export function loadModels(onProgress) {
   if (cache) return cache;
   const loader = new GLTFLoader();
-  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ['racer', CAR_URL]];
+  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ...GP_MODELS.map((n) => [n, GP_BASE + n + '.glb']), ['racer', CAR_URL]];
   let done = 0;
   cache = Promise.all(urls.map(([n, url]) => loader.loadAsync(url).then((g) => {
     done++;
@@ -45,16 +50,16 @@ export function instanced(model, matrices, { scale = 1 } = {}) {
   return group;
 }
 
-// The racer is 5.4 m long in real size; scaled so it is about 3.6 m, matching the game's kart physics.
-export const CAR_SCALE = 0.67;
+// The racer is used at real size (5.4 m), matching the real-size track pieces (12 m road).
+export const CAR_SCALE = 1;
 export const WHEEL_RADIUS = 0.36 * CAR_SCALE;
-// The racer's front wheels are at +Z, so it already faces our forward direction (+Z).
+// The racer's nose points along +Z (stated on its asset page), our forward direction.
 export const KART_MODEL_YAW = 0;
 
 /**
- * A player's car: the ground-effect racer with its 'paint' bodywork in the player's colour.
- * Each wheel's parts are regrouped under a pivot at the wheel centre so the wheels can spin
- * (rotation.x) and the front ones can steer (rotation.y). Returns a Group with userData.wheels.
+ * A player's car: the high-nose racer with its 'paint' bodywork in the player's colour.
+ * Wheels spin (rotation.x) and the front ones steer (rotation.y); for models without wheel groups,
+ * the wheel parts are regrouped under a pivot at the wheel centre. Returns a Group with userData.wheels.
  */
 export function makeKartModel(models, color) {
   const car = models.racer.clone(true);
@@ -66,6 +71,9 @@ export function makeKartModel(models, color) {
   });
   const wheels = {};
   for (const w of ['front-left', 'front-right', 'rear-left', 'rear-right']) {
+    // The high-nose racer already groups each wheel under a node at the wheel centre.
+    const group = car.getObjectByName('wheel-' + w);
+    if (group && !group.isMesh) { group.rotation.order = 'YXZ'; wheels[w] = group; continue; }
     const parts = [];
     car.traverse((o) => { if (o.name.includes('/wheel-' + w + '/')) parts.push(o); });
     if (!parts.length) continue;

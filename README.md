@@ -4,14 +4,14 @@ A party kart racer for one big screen. Open the site on a computer connected to 
 
 Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflare's **free** Workers plan (no credit card).
 
-> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 3 tracks with CPU racers, drifting and mini-turbos. Items, sound and more tracks come in Phases 3–4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
+> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 3 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Items, sound and more tracks come in Phases 3–4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
 
 ## How to play
 
 1. Open the site on the computer connected to the TV. A room code and a QR code appear.
 2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour and taps **Join game**.
 3. Turn the phone sideways. Steer by tilting it like a steering wheel (tap **Centre** to set straight ahead) or switch to touch steering in ⚙ settings.
-4. On the TV, choose the track (Meadow Loop, Sunset Dunes or Alpine Twist), laps, CPU difficulty and the 2-player split, then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
+4. On the TV, choose the track (Meadow GP, Sunset Dunes or Alpine Twist, all built from Grand Prix track pieces), laps, CPU difficulty and the 2-player split, then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
 5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. PAUSE pauses for everyone.
 6. **Results:** Rematch (Enter on the TV, or DRIFT on a phone) or Back to lobby (Esc, or BRAKE on a phone).
 

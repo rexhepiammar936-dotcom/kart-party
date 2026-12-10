@@ -108,7 +108,7 @@ export class Game {
     const root = new THREE.Group();
     const body = makeKartModel(this.models, color);
     root.add(body);
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.6), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 6.6), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.06;
     root.add(shadow);
@@ -116,13 +116,13 @@ export class Game {
     const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     const sparks = [-1, 1].map((sx) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), sparkMat);
-      m.position.set(sx * 0.6, 0.2, -1.25); // at the rear wheels
+      m.position.set(sx * 0.85, 0.25, -1.8); // at the rear wheels
       root.add(m);
       return m;
     });
     const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.8, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
     flame.rotation.x = -Math.PI / 2;
-    flame.position.set(0, 0.45, -2.15); // behind the gearbox
+    flame.position.set(0, 0.55, -3.0); // behind the gearbox
     root.add(flame);
     this.scene.add(root);
     return { root, body, sparks, sparkMat, flame, wheels: body.userData.wheels, spin: 0 };
@@ -277,10 +277,10 @@ export class Game {
       const k = r.karts[slot];
       const cam = this.cameras[i];
       // Fixed chase camera: always the same distance straight behind the kart, no lag or swinging.
-      const back = 7.5, up = 3.2;
+      const back = 10, up = 3.8;
       const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
       cam.position.set(k.x - fx * back, k.y + up, k.z - fz * back);
-      cam.lookAt(k.x + fx * 4, k.y + 1.2, k.z + fz * 4);
+      cam.lookAt(k.x + fx * 5, k.y + 1.3, k.z + fz * 5);
 
       const v = this.layout.views[i];
       const y = H - v[1] - v[3];

@@ -1,36 +1,26 @@
 // Track centre line as a closed spline, sampled by arc length. Pure JS (no Three.js) so physics,
 // AI and race rules can be tested headlessly in Node.
 import { TRACK } from './tuning.js';
+import { buildCourse } from './pieces.js';
 
+// Tracks are chains of modular pieces from the 3dassets.dev Grand Prix pack (see pieces.js).
+// Layouts were found with a closure solver: each one closes exactly and keeps separate parts of
+// the track at least 52 m apart. "S:x" = a 10 m straight stretched to x metres to make it close.
 export const TRACKS = {
   meadow: {
-    name: 'Meadow Loop',
-    theme: { ground: '#4f9a3e', grassA: '#5fae4c', grassB: '#58a346', bank: '#57a044', sky: 0x9fd3ff, trees: 260, tents: 5 },
-    // [x, z, y] control points (metres), driven in this order. y = height for gentle hills.
-    points: [
-      [0, -20, 0], [0, 90, 0], [14, 140, 1.5], [58, 162, 3], [108, 142, 3.5], [128, 96, 2.5],
-      [108, 60, 1.2], [76, 44, 0.6], [68, 8, 0], [98, -26, 0.5], [148, -40, 2], [168, -92, 3],
-      [138, -132, 1.8], [80, -132, 0.6], [32, -102, 0], [2, -66, 0],
-    ],
-    startS: 30, // the start/finish line is this far along the spline from the first point
+    name: 'Meadow GP',
+    theme: { ground: '#4f9a3e', grassA: '#5fae4c', grassB: '#58a346', bank: '#57a044', sky: 0x9fd3ff, trees: 260 },
+    pieces: ["SF", "S20", "S20", "S20", "S20", "S20", "S20", "S:22", "L90", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:12", "L90", "S20", "S20", "S:10", "L90", "S20", "S20", "S20", "R90", "S20", "S20", "S20", "L90", "S20", "S20", "S20", "L90"],
   },
   dunes: {
     name: 'Sunset Dunes',
-    theme: { ground: '#d9b26a', grassA: '#e3c27e', grassB: '#dbb873', bank: '#cfa760', sky: 0xffc996, trees: 40, tents: 12 },
-    points: [
-      [0, -30, 0], [0, 80, 0], [30, 122, 2], [80, 124, 4], [104, 84, 4], [92, 44, 2], [122, 10, 1], [172, 20, 2],
-      [204, 62, 3], [246, 44, 3], [248, -30, 2], [206, -72, 1], [146, -62, 0.5], [104, -102, 0.5], [42, -114, 0], [8, -84, 0],
-    ],
-    startS: 40,
+    theme: { ground: '#d9b26a', grassA: '#e3c27e', grassB: '#dbb873', bank: '#cfa760', sky: 0xffc996, trees: 40 },
+    pieces: ["SF", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:14", "LH", "S20", "S:10", "R90", "S20", "S20", "L90", "S20", "S20", "R90", "S20", "S20", "L90", "S20", "S20", "L90", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S20", "S:24", "L90"],
   },
   alpine: {
     name: 'Alpine Twist',
-    theme: { ground: '#eef3f7', grassA: '#f6f9fb', grassB: '#e6edf2', bank: '#e9eff4', sky: 0xbfd8ee, trees: 320, tents: 3 },
-    points: [
-      [0, -40, 0], [0, 60, 0], [-20, 110, 3], [-70, 132, 6], [-122, 112, 8], [-134, 60, 8], [-102, 28, 6], [-62, 18, 4],
-      [-52, -22, 3], [-92, -52, 4], [-112, -102, 5], [-72, -142, 4], [-12, -142, 2], [30, -112, 1], [22, -72, 0],
-    ],
-    startS: 40,
+    theme: { ground: '#eef3f7', grassA: '#f6f9fb', grassB: '#e6edf2', bank: '#e9eff4', sky: 0xbfd8ee, trees: 320 },
+    pieces: ["SF", "S20", "L90", "S20", "S:10", "L45", "S:10", "R45", "S20", "S20", "L45", "S:10", "R45", "S20", "L90", "S20", "S20", "S:17.397", "LH", "S:10", "R90", "S20", "S20", "S20", "S20", "S20", "S:25.681", "L90"],
   },
 };
 
@@ -54,14 +44,22 @@ function catmull(p0, p1, p2, p3, t) {
 export class TrackPath {
   constructor(def = TRACKS.meadow, n = TRACK.samples) {
     this.def = def;
-    const P = def.points;
-    const m = P.length;
-    // 1. Dense raw sampling of the closed spline.
-    const raw = [];
-    const per = 80;
-    for (let i = 0; i < m; i++) {
-      const p0 = P[(i - 1 + m) % m], p1 = P[i], p2 = P[(i + 1) % m], p3 = P[(i + 2) % m];
-      for (let j = 0; j < per; j++) raw.push(catmull(p0, p1, p2, p3, j / per));
+    this.startS = 0;
+    // 1. Dense raw sampling of the closed centre line: from track pieces, or from a spline.
+    let raw = [];
+    let startS = def.startS || 0;
+    if (def.pieces) {
+      this.course = buildCourse(def.pieces);
+      raw = this.course.points.map((p) => [p.x, p.z, p.y]);
+      startS = this.course.sfS; // the start/finish line is the middle of the start-finish piece
+    } else {
+      const P = def.points;
+      const m = P.length;
+      const per = 80;
+      for (let i = 0; i < m; i++) {
+        const p0 = P[(i - 1 + m) % m], p1 = P[i], p2 = P[(i + 1) % m], p3 = P[(i + 2) % m];
+        for (let j = 0; j < per; j++) raw.push(catmull(p0, p1, p2, p3, j / per));
+      }
     }
     const cum = [0];
     for (let i = 1; i <= raw.length; i++) {
@@ -76,7 +74,7 @@ export class TrackPath {
     this.x = new Float64Array(n); this.z = new Float64Array(n); this.y = new Float64Array(n);
     let j = 0;
     for (let i = 0; i < n; i++) {
-      const s = (def.startS + i * this.ds) % L;
+      const s = (startS + i * this.ds) % L;
       if (s < cum[j]) j = 0;
       while (cum[j + 1] < s) j++;
       const f = (s - cum[j]) / Math.max(1e-9, cum[j + 1] - cum[j]);

@@ -82,8 +82,8 @@ test('grip: a sideways knock dies out quickly on asphalt, more slowly on grass',
   assert.ok(Math.abs(grass.slide) > Math.abs(road.slide));
 });
 
-test('a full 4-kart pile-up at the start never leaves karts stuck inside each other', () => {
-  const ks = [0, 1, 2, 3].map((i) => { const k = new Kart(i); k.place(track, track.length - 6 - i * 3, (i % 2 ? 1 : -1) * 1.2); return k; });
+test('a 4-car pile-up (cars overlapping at the start) never leaves cars stuck inside each other', () => {
+  const ks = [0, 1, 2, 3].map((i) => { const k = new Kart(i); k.place(track, track.length - 6 - i * KART.halfLength * 1.7, (i % 2 ? 1 : -1) * 1.2); return k; });
   step(ks, 3, { 0: { accel: true, steer: 0.04 }, 1: { accel: true, steer: -0.04 }, 2: { accel: true }, 3: { accel: true } });
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
     assert.ok(Math.hypot(ks[i].x - ks[j].x, ks[i].z - ks[j].z) > 1.2, `karts ${i} and ${j} overlap`);

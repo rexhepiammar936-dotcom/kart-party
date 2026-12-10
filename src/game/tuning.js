@@ -1,9 +1,9 @@
 // All gameplay tuning in one place. Units: metres, seconds, radians.
 
 export const KART = {
-  halfLength: 1.8,        // the car is about 3.6 m long (ground-effect racer at 0.67 scale)...
-  bodyRadius: 0.75,       // ...modelled as two circles of this radius (front and back) for kart-kart hits
-  wallRadius: 0.75,       // how close the nose/tail/centre may get to a barrier
+  halfLength: 2.7,        // the 1990s high-nose racer is 5.4 m long and 2.06 m wide (real size)...
+  bodyRadius: 1.0,        // ...modelled as two circles of this radius (front and back) for car-to-car hits
+  wallRadius: 1.0,        // how close the nose/tail/centre may get to a barrier
   maxSpeed: 30,           // m/s (108 km/h)
   accel: 16,
   brake: 32,
@@ -65,8 +65,8 @@ export const RACE = {
 };
 
 export const TRACK = {
-  roadHalf: 7.5,          // asphalt half-width
-  offroadHalf: 13,        // grass strip ends here
-  wallHalf: 13.6,         // barrier position (karts are held inside this minus radius)
+  roadHalf: 6.6,          // track pieces: 12 m road + kerbs = 13.2 m wide
+  offroadHalf: 11.5,      // grass strip ends here
+  wallHalf: 11.5,         // barrier position (cars are held inside this minus their radius)
   samples: 2400,
 };
