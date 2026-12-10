@@ -255,11 +255,59 @@ export function buildTrackScene(track, models) {
     root.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
 
-  // Ground
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshLambertMaterial({ color: theme.ground }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = GROUND_Y;
-  root.add(ground);
+  // Ground. Tracks with a `sea` (water or lava) sit on an island: the ground is a blob that follows the
+  // track's outline with a margin, and the sea fills everything around it.
+  let island = null;
+  if (theme.sea) {
+    let cx = 0, cz = 0;
+    for (let i = 0; i < track.n; i++) { cx += track.x[i]; cz += track.z[i]; }
+    cx /= track.n; cz /= track.n;
+    const N = 72, reach = new Float64Array(N);
+    for (let i = 0; i < track.n; i += 4) {
+      const a = Math.atan2(track.z[i] - cz, track.x[i] - cx), d = Math.hypot(track.x[i] - cx, track.z[i] - cz);
+      for (let j = -3; j <= 3; j++) { const k = (Math.round(((a / (2 * Math.PI)) * N)) + j + N) % N; reach[k] = Math.max(reach[k], d); }
+    }
+    const radius = new Float64Array(N);
+    for (let k = 0; k < N; k++) {
+      let m = 0;
+      for (let j = -2; j <= 2; j++) m = Math.max(m, reach[(k + j + N) % N]);
+      radius[k] = m + 55 + 18 * Math.sin(k * 0.9) + 10 * Math.cos(k * 2.3);
+    }
+    island = { cx, cz, at: (x, z) => {
+      const f = ((Math.atan2(z - cz, x - cx) / (2 * Math.PI)) * N + N) % N, k = Math.floor(f), t = f - k;
+      return radius[k] * (1 - t) + radius[(k + 1) % N] * t;
+    } };
+    const shape = new THREE.Shape();
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * 2 * Math.PI, r = radius[k % N];
+      const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      k ? shape.lineTo(x, -z) : shape.moveTo(x, -z);
+    }
+    const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape, 4), new THREE.MeshLambertMaterial({ color: theme.ground }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = GROUND_Y;
+    // A lighter rim where the land meets the sea (beach / cooled rock)
+    const rimShape = new THREE.Shape();
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * 2 * Math.PI, r = radius[k % N] + 6;
+      k ? rimShape.lineTo(cx + Math.cos(a) * r, -(cz + Math.sin(a) * r)) : rimShape.moveTo(cx + Math.cos(a) * r, -(cz + Math.sin(a) * r));
+    }
+    const rim = new THREE.Mesh(new THREE.ShapeGeometry(rimShape, 4), new THREE.MeshLambertMaterial({ color: theme.sea.rim }));
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.y = GROUND_Y - 0.15;
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({
+      color: theme.sea.color, emissive: theme.sea.emissive || 0x000000, emissiveIntensity: theme.sea.emissive ? 0.9 : 0,
+      roughness: theme.sea.emissive ? 0.9 : 0.25, metalness: theme.sea.emissive ? 0 : 0.1,
+    }));
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.set(cx, GROUND_Y - 0.6, cz);
+    root.add(ground, rim, sea);
+  } else {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshLambertMaterial({ color: theme.ground }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = GROUND_Y;
+    root.add(ground);
+  }
 
   // Start / finish line
   const p0 = track.pointAt(0);
@@ -336,9 +384,24 @@ export function buildTrackScene(track, models) {
     const x = x0 - 110 + rnd() * (x1 - x0 + 220), z = z0 - 110 + rnd() * (z1 - z0 + 220);
     const nn = track.nearest(x, z);
     if (Math.abs(nn.lat) < W + 16) continue;
+    if (island && Math.hypot(x - island.cx, z - island.cz) > island.at(x, z) - 10) continue; // stay on the island
     (rnd() < 0.5 ? big : small).push(M(x, GROUND_Y, z, rnd() * 6.28, 4 + rnd() * 2.5));
   }
-  root.add(instanced(models.treeLarge, big), instanced(models.treeSmall, small));
+  const trees = [instanced(models.treeLarge, big), instanced(models.treeSmall, small)];
+  if (theme.treeTint) {
+    // Recolour the leaves (the green materials) for the track's season; trunks stay as they are.
+    const tint = new THREE.Color(theme.treeTint);
+    for (const t of trees) t.traverse((m) => {
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      m.material = mats.map((mat) => {
+        if (!mat.color || mat.color.g <= mat.color.r) return mat;
+        const c = mat.clone(); c.color.copy(tint).multiplyScalar(0.55 + mat.color.g * 0.45); return c;
+      });
+      if (m.material.length === 1) m.material = m.material[0];
+    });
+  }
+  root.add(...trees);
 
   return root;
 }

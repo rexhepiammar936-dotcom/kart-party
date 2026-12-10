@@ -15,6 +15,9 @@ export const TRACK_INFO = {
   meadow: { name: 'Meadow GP', length: 809.0 },
   dunes: { name: 'Sunset Dunes', length: 914.7 },
   alpine: { name: 'Alpine Twist', length: 669.8 },
+  woods: { name: 'Autumn Woods', length: 1019.0 },
+  volcano: { name: 'Volcano Ridge', length: 960.0 },
+  lagoon: { name: 'Lagoon Coast', length: 991.4 },
 };
 export const MAX_AVG_SPEED = 48;  // m/s over a whole lap; a car's boosted top speed is ~40 m/s
 export const MAX_LAPS = 9;

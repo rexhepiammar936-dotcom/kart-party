@@ -110,6 +110,16 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Phones that send nothing for 7 s (tilt held still inside the dead zone) were being dropped as "stale" | **bug found and fixed**: the room read the heartbeat time with the wrong API. Tested: a browser phone stayed connected for 40 s without input (before the fix it was dropped every ~7.5 s) |
 | Boost overshoot: boosts pushed cars past the boost top speed (to ~180 km/h) | **bug found and fixed**: boosts now stop at the boost top speed (137 km/h) |
 
+## Tracks 4–6 (Autumn Woods, Volcano Ridge, Lagoon Coast)
+
+| Test | Status |
+|---|---|
+| Each closes exactly (closure < 1 mm), other parts of the track ≥ 53 m away, corners ≥ 26 m radius | tested (`test/race.test.js` + track check script) |
+| CPUs finish 3 laps on easy/normal/hard with no respawns; items work (CPUs pick up and use them) | tested (headless races: Woods 150/131/115 s, Volcano 139/129/111 s, Lagoon 141/126/115 s) |
+| Every corner and straight joins flush | tested (top-down contact sheets of every join) |
+| Look: autumn trees, dark rock island in a lava sea, sand island in the sea | tested (screenshots in headless Chrome) |
+| Results are saved for the new tracks (lengths in `TRACK_INFO`) | tested (unit test checks the lengths match) |
+
 ## Saved results
 
 | Test | Status |

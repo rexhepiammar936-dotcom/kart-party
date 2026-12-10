@@ -4,7 +4,7 @@ A party kart racer for one big screen. Open the site on a computer connected to 
 
 Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflare's **free** Workers plan (no credit card).
 
-> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 3 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins) and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
+> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 6 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins) and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
 
 ## How to play
 
