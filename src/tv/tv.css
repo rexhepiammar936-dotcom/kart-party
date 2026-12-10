@@ -6,7 +6,7 @@
   --accent: #ffcc33;
   --ok: #45d07a;
   --bad: #ff5a5a;
-  font-size: clamp(12px, 1.25vw, 28px); /* scale with the TV resolution */
+  font-size: clamp(11px, min(1.25vw, 2.2vh), 28px); /* scale with the screen; also with its height, so a short browser window fits */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, "Segoe UI", Roboto, sans-serif; overflow: hidden; }

@@ -30,7 +30,7 @@
 .lobby { display: grid; grid-template-columns: minmax(15rem, 0.9fr) 2fr minmax(17rem, 1fr); gap: 2.2rem; min-height: 0; }
 
 /* ---- pit board: how to join ---- */
-.join { align-self: start; background: var(--tarmac-dark); border-radius: 0.5rem; padding: 1.3rem 1.3rem 1.2rem; display: grid; justify-items: center; text-align: center;
+.join { align-self: start; max-height: 100%; overflow: auto; background: var(--tarmac-dark); border-radius: 0.5rem; padding: 1.3rem 1.3rem 1.2rem; display: grid; justify-items: center; text-align: center;
   box-shadow: 0 0.9rem 0 -0.35rem #0003; }
 .join-hint { margin: 0 0 0.8rem; font-size: 1.35rem; font-weight: 700; color: var(--paint); }
 .qr { background: #fff; padding: 0.7rem; border-radius: 0.35rem; width: min(15rem, 28vh); aspect-ratio: 1; }
@@ -84,7 +84,7 @@
 .meta { font-size: 0.72rem; color: var(--dim); opacity: 0.7; margin-top: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- race control card ---- */
-.racecard { align-self: start; background: var(--tarmac-dark); border-radius: 0.5rem; padding: 1.2rem; display: grid; gap: 1rem; box-shadow: 0 0.9rem 0 -0.35rem #0003; }
+.racecard { align-self: start; max-height: 100%; overflow: auto; background: var(--tarmac-dark); border-radius: 0.5rem; padding: 1.2rem; display: grid; gap: 1rem; box-shadow: 0 0.9rem 0 -0.35rem #0003; }
 .field { min-width: 0; display: grid; gap: 0.1rem; color: var(--paint); font: inherit; text-align: left; background: none; border: 0; padding: 0; }
 .field[hidden] { display: none; }
 .field > span { font-size: 0.85rem; font-weight: 600; color: var(--dim); }

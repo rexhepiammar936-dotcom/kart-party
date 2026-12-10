@@ -259,3 +259,4 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | The room refuses a colour change to a taken colour (keeps the old colour) | tested (code check; network tests pass) |
 | Results page in the same look | tested (screenshot) |
 | On real phones (iPhone and Android) | needs manual test by you |
+| Lobby fits browser windows that are wider than a TV (100 % zoom on laptops): text size follows the window height too; cards scroll inside if ever needed | tested (measured and screenshotted at 1920×940, 1536×730, 1440×780, 1366×650, 1280×600: nothing past the bottom) |
