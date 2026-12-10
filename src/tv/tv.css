@@ -197,3 +197,12 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .mm-order { background: #0003; opacity: 0.85; }
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 5.8em; text-shadow: 0 0.08em 0.2em #000c; }
 .shared-map .mm-order { display: none; } /* the race order is in each view's corner already */
+
+/* lobby settings popup */
+.settings-btn small { color: var(--muted); font-weight: 600; margin-left: 0.3em; }
+.settings-panel { position: fixed; right: 2rem; bottom: 5.5rem; z-index: 4; background: var(--panel); border: 1px solid #fff3; border-radius: 1rem; padding: 1rem 1.3rem 1.1rem;
+  box-shadow: 0 1rem 2.5rem #000a; display: grid; gap: 0.7rem; min-width: 19rem; }
+.settings-panel[hidden] { display: none; }
+.settings-panel h3 { margin: 0 0 0.2rem; font-size: 1.2rem; }
+.settings-panel .opt { justify-content: space-between; gap: 1.2rem; }
+.settings-panel .btn { justify-self: end; margin-top: 0.3rem; }

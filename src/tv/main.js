@@ -143,6 +143,23 @@ for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], 
   $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); syncMode(); updateStart(); });
 }
 syncMode();
+// Settings popup (mode, weather, ghost, catch-up, sound, 2-player split); the button shows what's not default.
+function settingsSummary() {
+  const parts = [];
+  if (opts.mode !== 'single') parts.push(CUPS[opts.mode]?.name);
+  if (opts.weather !== 'day') parts.push($('optWeather').selectedOptions[0].textContent.replace(/ \(.*\)/, ''));
+  if (opts.catchUp === 'on') parts.push('Catch-up');
+  if (opts.ghost === 'off') parts.push('No ghost');
+  if (sfx.muted) parts.push('Muted');
+  $('settingsSum').textContent = parts.join(' · ');
+}
+const openSettings = (open) => { $('settingsPanel').hidden = !open; $('settingsBtn').setAttribute('aria-expanded', String(open)); if (!open) settingsSummary(); };
+$('settingsBtn').addEventListener('click', () => openSettings($('settingsPanel').hidden));
+$('settingsClose').addEventListener('click', () => openSettings(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settingsPanel').hidden) openSettings(false); });
+addEventListener('pointerdown', (e) => { if (!$('settingsPanel').hidden && !e.target.closest('#settingsPanel, #settingsBtn')) openSettings(false); });
+document.querySelectorAll('#settingsPanel select').forEach((el) => el.addEventListener('change', () => setTimeout(settingsSummary)));
+settingsSummary();
 $('optSound').addEventListener('change', (e) => { if ((e.target.value === 'off') !== sfx.muted) sfx.toggleMute(); });
 function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;
