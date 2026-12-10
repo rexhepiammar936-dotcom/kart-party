@@ -73,6 +73,9 @@ npm run sim -- --budget --minutes 5        # budget measurement
 | Steering feels smooth at 10 Hz; buttons react instantly | network side tested; feel in a real race: **needs manual test by me** |
 | Phone shows countdown, position, lap, finish place | tested partly (events reach phones in protocol tests); on a real phone: needs manual test by me |
 
+| Track pieces line up: corners meet straights square-on with continuous kerbs (the pack's 15°-segment corners are wrapped onto true 26 m arcs) | tested (unit tests in `test/track-pieces.test.js`; top-down contact sheets of every join on all three tracks) |
+| Props face the right way: grandstand seats, pit garage doors, marshal huts, media tower, timing screen face the track; distance boards face oncoming cars; start-area props stay on the start straight | tested (renders from behind and in front of each prop) |
+
 ## Later phases
 
 | Test | Status |

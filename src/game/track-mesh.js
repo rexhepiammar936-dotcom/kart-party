@@ -71,6 +71,90 @@ function ribbon(track, cols, { step = 2, colorFn, uv = false, ground = null } = 
   return geo;
 }
 
+// The corner models are polygons: the curve is made of straight 15° segments, each a rectangle, so a
+// corner leaves the joining straight 7.5° off line (a visible kink at every join) and has ~2° lips that
+// overlap the straights. Fix, done once per corner model: for every vertex, find its 15° segment and
+// its position along/across that segment, then wrap the segment onto the true 26 m arc. Corners then
+// meet straights exactly at 0°, with the pack's own road and kerb geometry. Lips fold onto the end lines.
+const CORNER_TURN = { 'corner-90': Math.PI / 2, 'corner-45': Math.PI / 4, 'hairpin-180': Math.PI };
+const SEG = Math.PI / 12; // 15°, measured from the models (kerb radius swings every 15°, entry edge tilted 7.5°)
+const bentCache = new Map();
+/** Which 15° segment a triangle belongs to: the one whose chord span contains all three vertices
+ * (inside a corner, neighbouring segment rectangles overlap, so single points can be ambiguous). */
+export function cornerSegmentOf(tri, turn, R = 26) {
+  const nseg = Math.round(turn / SEG);
+  const chordHalf = R * Math.sin(SEG / 2);
+  let cx = 0, cz = 0;
+  for (const [x, z] of tri) { cx += x / 3; cz += z / 3; }
+  let a = Math.atan2(cz, -(cx - R));
+  if (a < -Math.PI / 2 && turn >= Math.PI) a += 2 * Math.PI;
+  const k0 = Math.min(nseg - 1, Math.max(0, Math.floor(a / SEG)));
+  let k = k0, best = Infinity;
+  for (const kk of [k0, k0 - 1, k0 + 1]) {
+    if (kk < 0 || kk >= nseg) continue;
+    const ph = (kk + 0.5) * SEG;
+    let excess = 0;
+    for (const [x, z] of tri) excess += Math.max(0, Math.abs((x - R) * Math.sin(ph) + z * Math.cos(ph)) - chordHalf - 1e-4);
+    if (excess < best - 1e-9) { best = excess; k = kk; }
+  }
+  return k;
+}
+
+/** Map a point of segment k of a polygonal corner onto the true arc (lateral offset kept). */
+export function bendCornerVertex(x, z, turn, k, R = 26) {
+  const dx = x - R;
+  const half = SEG / 2;
+  const phi = (k + 0.5) * SEG;                       // the segment's mid angle
+  const d = dx * -Math.cos(phi) + z * Math.sin(phi); // distance from the centre along the mid radius
+  const t = dx * Math.sin(phi) + z * Math.cos(phi);  // position along the segment's chord
+  const a2 = Math.min(turn, Math.max(0, phi + (t / (R * Math.sin(half))) * half));
+  const r2 = R + (d - R * Math.cos(half));           // keep the lateral offset from the centre line
+  return [R - r2 * Math.cos(a2), r2 * Math.sin(a2)];
+}
+
+function bentCorner(model, file) {
+  if (bentCache.has(file)) return bentCache.get(file);
+  const turn = CORNER_TURN[file];
+  const out = model.clone(true);
+  out.updateMatrixWorld(true);
+  const rootInv = new THREE.Matrix4().copy(out.matrixWorld).invert();
+  const meshes = [];
+  out.traverse((o) => { if (o.isMesh) meshes.push(o); }); // collect first: re-parenting while traversing breaks the walk
+  for (const o of meshes) {
+    // The corner's own asphalt ('trim') is split into small triangles that can't all be bent cleanly;
+    // the smooth asphalt strip along the whole track (same material) shows through instead.
+    if (o.material?.name === 'trim') { o.parent.remove(o); continue; }
+    const toRoot = new THREE.Matrix4().multiplyMatrices(rootInv, o.matrixWorld);
+    // Non-indexed: every triangle gets its own vertices, so each can be bent with its own segment.
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    // Quantized (int16) attributes can't hold the new values: copy into plain float attributes first.
+    for (const name of ['position', 'normal']) {
+      const a = g.getAttribute(name);
+      if (!a) continue;
+      const f = new Float32Array(a.count * 3);
+      for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); }
+      g.setAttribute(name, new THREE.BufferAttribute(f, 3));
+    }
+    g.applyMatrix4(toRoot); // now in the model's own space
+    const pos = g.getAttribute('position');
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      const tri = [0, 1, 2].map((j) => [pos.getX(i + j), pos.getZ(i + j)]);
+      const k = cornerSegmentOf(tri, turn);
+      for (let j = 0; j < 3; j++) {
+        const [nx, nz] = bendCornerVertex(tri[j][0], tri[j][1], turn, k);
+        pos.setX(i + j, nx); pos.setZ(i + j, nz);
+      }
+    }
+    pos.needsUpdate = true;
+    g.computeBoundingSphere();
+    o.geometry = g;
+    if (o.parent !== out) { o.parent.remove(o); out.add(o); } // the baked transform must not apply twice
+    o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
+  }
+  bentCache.set(file, out);
+  return out;
+}
+
 export function buildTrackScene(track, models) {
   const root = new THREE.Group();
   const theme = track.def.theme;
@@ -81,18 +165,19 @@ export function buildTrackScene(track, models) {
   // Road: the 3dassets.dev track pieces placed along the course (mirrored for right-hand corners,
   // stretched along their length for the few "S:x" fill-in straights). Falls back to a ribbon.
   if (track.course) {
-    // Asphalt underlay just below the pieces, using the pieces' own asphalt material, so the
-    // small gaps where pieces join show road instead of ground.
+    // Asphalt strip along the whole track, using the pieces' own asphalt material: it is the road
+    // surface in the corners and hides any small gaps where pieces join.
     let asphalt = null;
     models['straight-20m']?.traverse((o) => { if (o.isMesh && o.material?.name === 'trim' && !asphalt) asphalt = o.material; });
     const underMat = asphalt ? asphalt.clone() : new THREE.MeshLambertMaterial({ color: '#3a3e44' });
     underMat.side = THREE.DoubleSide; // the ribbon's triangles face down; draw both sides
     underMat.vertexColors = false;
-    root.add(new THREE.Mesh(ribbon(track, [{ lat: -R, dy: -0.004 }, { lat: R, dy: -0.004 }], { colorFn: () => '#ffffff' }), underMat));
+    // At 0.095 m it sits just under the straights' asphalt (top at 0.1 m) and forms the corners' road surface.
+    root.add(new THREE.Mesh(ribbon(track, [{ lat: -(R - 0.55), dy: 0.095 }, { lat: R - 0.55, dy: 0.095 }], { colorFn: () => '#ffffff', step: 1 }), underMat));
     for (const pl of track.course.placements) {
       const m = models[pl.file];
       if (!m) continue;
-      const o = m.clone(true);
+      const o = (CORNER_TURN[pl.file] ? bentCorner(m, pl.file) : m).clone(true);
       o.position.set(pl.x, 0, pl.z);
       o.rotation.y = pl.yaw;
       o.scale.set(pl.mirror ? -1 : 1, 1, pl.stretch || 1);
@@ -148,22 +233,33 @@ export function buildTrackScene(track, models) {
   const M = (x, y, z, yaw, s = 1) => new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s));
   const at = (s, lat) => track.pointAt(s, lat);
+  // facing(): the yaw that turns a model's +Z side toward the track from the given side (-1 left, +1 right).
   const facing = (p, side) => Math.atan2(p.tx, p.tz) + (side < 0 ? -Math.PI / 2 : Math.PI / 2);
+  // Fronts, checked with renders: grandstand seats face -Z; garage door, marshal hut, media tower,
+  // timing screen, distance board and podium face +Z.
+  const FRONT_MINUS_Z = new Set(['grandstand-straight']);
+  const faceTrack = (name, p, side) => facing(p, side) + (FRONT_MINUS_Z.has(name) ? Math.PI : 0);
 
   // ---- trackside props from the Grand Prix pack (real size, metres) ----
   const place = (name, list) => { if (models[name] && list.length) root.add(instanced(models[name], list)); };
   // Start: light gantry across the track, grandstands on the left, pit garages and paddock on the right.
   const sf = at(0, 0);
   place('start-light-gantry', [M(sf.x, 0, sf.z, Math.atan2(sf.tx, sf.tz), 1)]);
+  // Keep the start-area props on the start straight itself (they would pile up around corners).
+  const straightAt = (s) => Math.abs(track.k[track.idx(s)]) < 0.004;
+  let sA = 0, sB = 0;
+  while (sA > -200 && straightAt(sA - 2)) sA -= 2;
+  while (sB < 200 && straightAt(sB + 2)) sB += 2;
+  const along = (from, to, step, margin, fn) => { for (let s = Math.max(from, sA + margin); s <= Math.min(to, sB - margin); s += step) fn(s); };
   const stands = [], pits = [], homes = [], tents = [];
-  for (let s = -54; s <= 54; s += 6) { const p = at(s, -(W + 3.5)); stands.push(M(p.x, GROUND_Y, p.z, facing(p, -1) + Math.PI / 2, 1)); }
-  for (let s = -40; s <= 40; s += 5.4) { const p = at(s, W + 5); pits.push(M(p.x, GROUND_Y, p.z, facing(p, 1) - Math.PI / 2, 1)); }
-  for (let s = -36; s <= 36; s += 12) { const p = at(s, W + 16); homes.push(M(p.x, GROUND_Y, p.z, Math.atan2(p.tx, p.tz), 1)); }
-  for (let s = -30; s <= 30; s += 10) { const p = at(s, W + 22); tents.push(M(p.x, GROUND_Y, p.z, 0, 1)); }
+  along(-90, 90, 6, 4, (s) => { const p = at(s, -(W + 3.5)); stands.push(M(p.x, GROUND_Y, p.z, faceTrack('grandstand-straight', p, -1), 1)); });
+  along(-60, 60, 5.4, 4, (s) => { const p = at(s, W + 5); pits.push(M(p.x, GROUND_Y, p.z, faceTrack('pit-garage-bay', p, 1), 1)); });
+  along(-50, 50, 12, 8, (s) => { const p = at(s, W + 16); homes.push(M(p.x, GROUND_Y, p.z, Math.atan2(p.tx, p.tz), 1)); });
+  along(-40, 40, 10, 8, (s) => { const p = at(s, W + 22); tents.push(M(p.x, GROUND_Y, p.z, 0, 1)); });
   place('grandstand-straight', stands); place('pit-garage-bay', pits); place('paddock-motorhome', homes); place('hospitality-tent', tents);
-  { const p = at(22, -(W + 9)); place('media-tower', [M(p.x, GROUND_Y, p.z, facing(p, -1) + Math.PI / 2, 1)]); }
-  { const p = at(-18, W + 1.5); place('timing-screen', [M(p.x, GROUND_Y, p.z, facing(p, 1) + Math.PI / 2, 1)]); }
-  { const p = at(48, W + 12); place('podium', [M(p.x, GROUND_Y, p.z, facing(p, 1) + Math.PI / 2, 1)]); }
+  { const p = at(Math.max(sA + 6, -30), -(W + 9)); place('media-tower', [M(p.x, GROUND_Y, p.z, faceTrack('media-tower', p, -1), 1)]); }
+  { const p = at(Math.min(sB - 6, 30), W + 1.5); place('timing-screen', [M(p.x, GROUND_Y, p.z, faceTrack('timing-screen', p, 1), 1)]); }
+  { const p = at(Math.min(sB - 10, 20), W + 28); place('podium', [M(p.x, GROUND_Y, p.z, faceTrack('podium', p, 1), 1)]); }
   // Corners: marshal huts and tyre walls on the outside, distance boards before each corner.
   const huts = [], tyres = [], boards = [], cams = [];
   let prevTurn = 0;
@@ -173,8 +269,9 @@ export function buildTrackScene(track, models) {
     const sHere = i * track.ds;
     if (turning && !prevTurn) {
       const outside = -turning; // left turn (k > 0): the outside is the right (+lat)
-      for (const d of [100, 50]) { const p = at(sHere - d, outside * (W + 1.2)); boards.push(M(p.x, GROUND_Y, p.z, facing(p, outside) + Math.PI / 2, 1)); }
-      const h = at(sHere + 20, outside * (W + 4)); huts.push(M(h.x, GROUND_Y, h.z, facing(h, outside) + Math.PI / 2, 1));
+      // Distance boards face the cars coming toward them (their +Z points back down the track).
+      for (const d of [100, 50]) { const p = at(sHere - d, outside * (W + 1.2)); boards.push(M(p.x, GROUND_Y, p.z, Math.atan2(p.tx, p.tz) + Math.PI, 1)); }
+      const h = at(sHere + 20, outside * (W + 4)); huts.push(M(h.x, GROUND_Y, h.z, faceTrack('marshal-hut', h, outside), 1));
       if (cams.length < 3) { const c = at(sHere + 35, outside * (W + 7)); cams.push(M(c.x, GROUND_Y, c.z, facing(c, outside), 1)); }
     }
     if (turning) { const p = at(sHere, -turning * (W + 0.9)); tyres.push(M(p.x, GROUND_Y, p.z, Math.atan2(p.tx, p.tz) + Math.PI / 2, 1)); }

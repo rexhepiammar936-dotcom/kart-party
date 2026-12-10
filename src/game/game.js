@@ -250,7 +250,7 @@ export class Game {
     const r = this.race;
     r.karts.forEach((k, i) => {
       const o = this.kartObjs[i];
-      o.root.position.set(k.x, k.y, k.z);
+      o.root.position.set(k.x, k.y + 0.1, k.z); // the track pieces' asphalt surface is 0.1 m up
       o.root.rotation.y = k.visYaw;
       const hillPitch = -Math.atan(k.slope * (Math.sin(k.heading) * this.track.tx[Math.max(0, k.hint)] + Math.cos(k.heading) * this.track.tz[Math.max(0, k.hint)]));
       o.body.rotation.x = hillPitch + k.pitch;  // hills + nose dip when braking / lift when accelerating
