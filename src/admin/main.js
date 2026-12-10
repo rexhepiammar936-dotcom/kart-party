@@ -1,16 +1,19 @@
 import { SAFE_RANGES, projectedHours, worstCaseRate } from '../shared/config.js';
 import { TRACK_INFO, fmtTime } from '../shared/results.js';
 import { GAME_OPTS } from '../shared/game-opts.js';
+import { DEFAULT_RACES } from '../shared/results.js';
+import { createRaceEditor, racesLabel } from '../shared/race-list.js';
 
 /** Race settings form for one room (prefilled with what its TV reported). */
 function optsForm(r) {
   const o = r.gameOpts || {};
+  const races = o.races || DEFAULT_RACES;
   const sel = (k, def) => `<label>${def.label} <select data-k="${k}">${Object.entries(def.values).map(([v, t]) =>
     `<option value="${v}" ${String(o[k]) === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   return `<form class="room-opts" data-code="${esc(r.code)}">
     ${Object.entries(GAME_OPTS).map(([k, def]) => sel(k, def)).join('')}
-    <label class="races">Custom cup races <input data-k="races" value="${esc((o.races || []).join(', '))}" placeholder="meadow, city, snow"
-      title="Track ids in the order they are played (used when Mode is Custom cup): ${Object.keys(GAME_OPTS.track.values).join(', ')}"></label>
+    <label class="races">Custom cup <input type="hidden" data-k="races" value="${esc(races.join(','))}">
+      <button type="button" class="ghost races-btn" data-races title="${esc(races.map((t) => GAME_OPTS.track.values[t] || t).join(' → '))}">🏁 Races (${races.length})</button></label>
     <button type="submit">Apply to this room</button>
     <span class="muted note">${r.gameOpts ? 'Showing the TV\'s current settings.' : 'This TV hasn\'t reported its settings yet (older page).'} Changes reach the TV at once and count from its next race.</span>
   </form>`;
@@ -55,7 +58,7 @@ function render(d) {
     stat(fmt(t.rooms), 'rooms created') + stat(fmt(t.peak_players), 'peak simultaneous players');
 
   // Don't redraw the rooms while someone is editing a room's settings.
-  if ($('live').querySelector('form.dirty') || $('live').contains(document.activeElement)) return renderRest(d);
+  if ($('live').querySelector('form.dirty') || $('live').contains(document.activeElement) || $('racesDlg').open) return renderRest(d);
   $('live').innerHTML = d.live.length ? d.live.map((r) => `
     <div class="room">
       <h3>${esc(r.code)} <span class="pill">${esc(r.state)}</span>
@@ -66,9 +69,9 @@ function render(d) {
         <button class="kick" data-kick="${esc(r.code)}" data-slot="${p.slot}" data-name="${esc(p.name)}">Kick</button>`).join(' · ') : 'none'}</div>
       <div class="muted">Race time: ${r.raceStartedAt ? fmt((d.now - r.raceStartedAt) / 1000) + ' s (current race)' : '—'} ·
         ${fmt(r.msgsPerSec, 1)} incoming msg/s · avg phone→TV→phone latency ${r.latencyMs == null ? '—' : r.latencyMs + ' ms'} ·
-        reported ${fmt((d.now - r.updated) / 1000)} s ago</div>
+        ${r.live ? "status live" : `last report ${fmt((d.now - r.updated) / 1000)} s ago`}</div>
       ${optsForm(r)}
-    </div>`).join('') : '<p class="muted">No active rooms. (Rooms report once a minute, so a new room can take up to a minute to appear.)</p>';
+    </div>`).join('') : '<p class="muted">No active rooms. (A new room shows up within about 10 seconds.)</p>';
   renderRest(d);
 }
 
@@ -153,7 +156,7 @@ $('races').addEventListener('click', async (e) => {
 
 // Refresh every 30 s, only while the tab is visible.
 refresh();
-setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 10000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 
 // Room settings forms
@@ -164,7 +167,6 @@ $('live').addEventListener('submit', async (e) => {
   e.preventDefault();
   const opts = {};
   f.querySelectorAll('select[data-k], input[data-k]').forEach((s) => { opts[s.dataset.k] = s.value; });
-  if (!opts.races.trim()) delete opts.races;
   const btn = f.querySelector('button');
   btn.disabled = true; btn.textContent = 'Applying…';
   try {
@@ -195,4 +197,30 @@ $('live').addEventListener('click', async (e) => {
     } catch (err) { kick.textContent = 'Failed: ' + err.message; }
     setTimeout(refresh, 1500);
   }
+});
+
+// Custom cup race list: one popup, opened from a room's "Races" button; Done writes the list into that form.
+const TRACKS = Object.entries(GAME_OPTS.track.values);
+let racesForm = null;
+const racesEd = createRaceEditor($('racesDlgEditor'), TRACKS, (r) => { $('racesDlgCount').textContent = racesLabel(r.length); });
+$('live').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-races]');
+  if (!b) return;
+  racesForm = b.closest('form.room-opts');
+  racesEd.set(racesForm.querySelector('input[data-k=races]').value.split(',').filter(Boolean));
+  $('racesDlgCount').textContent = racesLabel(racesEd.races.length);
+  $('racesDlgRoom').textContent = racesForm.dataset.code;
+  $('racesDlg').showModal();
+});
+$('racesDlgCancel').addEventListener('click', () => $('racesDlg').close());
+$('racesDlgOk').addEventListener('click', () => {
+  const r = racesEd.races;
+  racesForm.querySelector('input[data-k=races]').value = r.join(',');
+  const btn = racesForm.querySelector('[data-races]');
+  btn.textContent = `🏁 Races (${r.length})`;
+  btn.title = r.map((t) => GAME_OPTS.track.values[t]).join(' → ');
+  const mode = racesForm.querySelector('select[data-k=mode]');
+  if (mode.value !== 'custom') mode.value = 'custom'; // editing the list means you want the custom cup
+  racesForm.classList.add('dirty');
+  $('racesDlg').close();
 });

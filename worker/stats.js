@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { DEFAULT_NET, clampNet, FREE_PLAN, projectedHours, worstCaseRate } from '../src/shared/config.js';
 
 const KEEP_DAYS = 30;
-const LIVE_STALE_MS = 3 * 60 * 1000;
+const LIVE_STALE_MS = 30 * 60 * 1000; // idle lobbies don't report; the admin page checks each room live anyway
 
 const utcDay = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
 

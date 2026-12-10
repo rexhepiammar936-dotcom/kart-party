@@ -88,7 +88,20 @@ export async function handleAdmin(req, env, url, statsStub) {
     // Mutating calls must be JSON POSTs (SameSite=Strict cookie + JSON content type blocks cross-site forms).
     if (req.method === 'POST' && !(req.headers.get('Content-Type') || '').includes('application/json')) return json({ error: 'bad content type' }, 415);
 
-    if (p === '/admin/api/dashboard' && req.method === 'GET') return json(await statsStub.dashboard());
+    if (p === '/admin/api/dashboard' && req.method === 'GET') {
+      // The rooms list comes from the rooms' reports; each room is then asked for its live status, so
+      // "TV connected" and the players are current, and rooms that are gone are dropped.
+      const d = await statsStub.dashboard();
+      d.live = (await Promise.all(d.live.slice(0, 30).map(async (r) => {
+        if (!/^[A-Z]{4}$/.test(r.code || '')) return null;
+        try {
+          const s = await (await env.ROOM.get(env.ROOM.idFromName(r.code)).fetch('https://room/internal/status')).json();
+          if (s.gone) { await statsStub.removeLive(r.code); return null; }
+          return { ...r, ...s, live: true };
+        } catch { return r; } // couldn't ask: show the last report
+      }))).filter(Boolean);
+      return json(d);
+    }
     if (p === '/admin/api/races' && req.method === 'GET') return json({ races: await statsStub.adminRaces() });
     if (p === '/admin/api/ghost-delete' && req.method === 'POST') {
       const { track } = await req.json();

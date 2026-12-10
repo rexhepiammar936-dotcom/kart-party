@@ -5,7 +5,8 @@ import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours , CAR_TYPES } from '../
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
-import { CUPS, cleanRaces, DEFAULT_RACES, MAX_RACES } from '../shared/results.js';
+import { CUPS, cleanRaces, DEFAULT_RACES } from '../shared/results.js';
+import { createRaceEditor, racesLabel } from '../shared/race-list.js';
 import { cleanGameOpts } from '../shared/game-opts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -150,41 +151,15 @@ $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').v
 $('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optSound').value = sfx.muted ? 'off' : 'on';
 // ---- custom cup: race list (how many, which tracks, in what order) ----
 const TRACK_OPTS = [...$('optTrack').options].map((o) => [o.value, o.textContent]);
+const racesEd = createRaceEditor($('racesEditor'), TRACK_OPTS, (r) => { opts.races = [...r]; racesChanged(); });
 function renderRaces() {
-  const r = opts.races, n = r.length;
-  $('racesList').innerHTML = r.map((t, i) => `<li data-i="${i}"><span class="n">${i + 1}.</span>
-    <select aria-label="Race ${i + 1}">${TRACK_OPTS.map(([v, l]) => `<option value="${v}" ${v === t ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <button data-a="up" title="Play earlier" ${i === 0 ? 'disabled' : ''}>↑</button><button data-a="down" title="Play later" ${i === n - 1 ? 'disabled' : ''}>↓</button>
-    <button data-a="del" title="Remove" ${n === 1 ? 'disabled' : ''}>✕</button></li>`).join('');
-  $('racesCount').textContent = `${n} race${n > 1 ? 's' : ''}`;
-  $('racesSum').textContent = `${n} race${n > 1 ? 's' : ''}`;
-  $('raceAdd').disabled = n >= MAX_RACES;
+  racesEd.set(opts.races);
+  $('racesCount').textContent = $('racesSum').textContent = racesLabel(opts.races.length);
 }
 function racesChanged() { store.set('kp_tv_opts', opts); renderRaces(); settingsSummary(); updateStart(); setTimeout(reportOpts); }
 function openRaces(open) { $('racesPanel').hidden = !open; $('racesBtn').setAttribute('aria-expanded', String(open)); }
 $('racesBtn').addEventListener('click', () => openRaces($('racesPanel').hidden));
 $('racesClose').addEventListener('click', () => openRaces(false));
-$('racesList').addEventListener('change', (e) => { const i = +e.target.closest('li').dataset.i; opts.races[i] = e.target.value; racesChanged(); });
-$('racesList').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-a]'); if (!b) return;
-  const r = opts.races, i = +b.closest('li').dataset.i;
-  if (b.dataset.a === 'del' && r.length > 1) r.splice(i, 1);
-  else if (b.dataset.a === 'up' && i > 0) [r[i - 1], r[i]] = [r[i], r[i - 1]];
-  else if (b.dataset.a === 'down' && i < r.length - 1) [r[i + 1], r[i]] = [r[i], r[i + 1]];
-  racesChanged();
-});
-$('raceAdd').addEventListener('click', () => {
-  if (opts.races.length >= MAX_RACES) return;
-  const used = new Set(opts.races); // suggest a track that isn't in the list yet
-  opts.races.push((TRACK_OPTS.find(([v]) => !used.has(v)) || TRACK_OPTS[0])[0]);
-  racesChanged();
-});
-$('raceShuffle').addEventListener('click', () => {
-  const r = opts.races;
-  for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
-  racesChanged();
-});
-$('raceAll').addEventListener('click', () => { opts.races = TRACK_OPTS.map(([v]) => v); racesChanged(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('racesPanel').hidden) openRaces(false); });
 addEventListener('pointerdown', (e) => { if (!$('racesPanel').hidden && !e.target.closest('#racesPanel, #racesBtn')) openRaces(false); });
 renderRaces();

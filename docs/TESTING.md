@@ -221,3 +221,12 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Admin room settings: "Custom cup races" field (track ids, comma separated) reaches the TV | tested (browser: admin API changed the list, TV and admin form showed it) |
 | Cup result saved only if the saved races match the chosen list and the points add up | tested (unit test) |
 | Playing a full custom cup to the end with real phones | needs manual test by you |
+
+## Admin: rooms show up fast, live TV status, races popup
+
+| Item | Status |
+|---|---|
+| A new room appears on the admin page straight away (the room reports when its TV connects; the page refreshes every 10 s) | tested (browser: room listed 0 s after the TV connected) |
+| "TV connected/disconnected" and the players are asked from each room on every refresh, so they are never stale; rooms that are gone drop off | tested (browser: TV reload stays "connected", closing the TV tab shows "disconnected" within 2 s, joins show at once) |
+| Admin "🏁 Races" button opens the same race-list popup as the TV (add, remove, reorder, shuffle, all tracks); Done + Apply sends it to the TV and sets Mode to Custom cup | tested (browser: edited a list, applied, TV got the list) |
+| Admin page on the live site with several rooms open | needs manual test by you |

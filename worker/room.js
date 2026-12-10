@@ -83,6 +83,17 @@ export class Room extends DurableObject {
       return Response.json({ ok: true, gameOpts: this.room.gameOpts, tv: !!this.tv() });
     }
 
+    // Admin page: this room's live status (asked on every admin refresh, so it is never out of date).
+    if (url.pathname === '/internal/status') {
+      if (!this.room) return Response.json({ gone: true });
+      this.counts.internal++;
+      return Response.json({
+        state: this.room.state, tvConnected: !!this.tv(), connected: this.connectedCount(), gameOpts: this.room.gameOpts || null,
+        players: this.room.players.map((p, i) => p && { slot: i, name: p.name, connected: p.connected }).filter(Boolean),
+        raceStartedAt: this.racingSince || null,
+      });
+    }
+
     // Admin: start the race on this room's TV (only from the lobby; the TV checks it has players).
     if (url.pathname === '/internal/start' && this.room) {
       this.counts.internal++;
@@ -168,6 +179,7 @@ export class Room extends DurableObject {
     }]));
     this.sendPhones(JSON.stringify(['tv', true]));
     if (created) this.ctx.waitUntil(this.stats().event('room_created', code, '').catch(() => {}));
+    this.ctx.waitUntil(this.flushStats(false)); // the admin page sees the room (and the TV back) straight away
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -207,6 +219,7 @@ export class Room extends DurableObject {
       slot, name, color, car, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
     }]));
     this.sendTv(['join', slot, name, color, reconnect, car]);
+    this.ctx.waitUntil(this.flushStats(false));
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
