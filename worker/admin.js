@@ -99,6 +99,13 @@ export async function handleAdmin(req, env, url, statsStub) {
       return json({ ok: await statsStub.deleteRace(Number(id) | 0) });
     }
     if (p === '/admin/api/settings' && req.method === 'POST') return json({ settings: await statsStub.setSettings(await req.json()) });
+    if (p === '/admin/api/room-opts' && req.method === 'POST') {
+      const { code, opts } = await req.json();
+      if (!/^[A-Z]{4}$/.test(code || '')) return json({ error: 'bad code' }, 400);
+      const stub = env.ROOM.get(env.ROOM.idFromName(code));
+      const r = await stub.fetch('https://room/internal/opts', { method: 'POST', body: JSON.stringify(opts || {}) });
+      return json(await r.json());
+    }
     if (p === '/admin/api/close' && req.method === 'POST') {
       const { code } = await req.json();
       if (!/^[A-Z]{4}$/.test(code || '')) return json({ error: 'bad code' }, 400);

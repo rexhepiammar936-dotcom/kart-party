@@ -1,0 +1,25 @@
+// Race settings of a room (the TV lobby's options). The TV reports them to its room; the admin page can
+// change them per room. Shared by the TV, the Worker and the admin page so all three agree on what is valid.
+export const GAME_OPTS = {
+  mode: { label: 'Mode', values: { single: 'Single race', classic: 'Classic Cup', wild: 'Wild Cup', tour: 'Grand Tour' } },
+  track: { label: 'Track', values: { meadow: 'Meadow GP', dunes: 'Sunset Dunes', alpine: 'Alpine Twist', woods: 'Autumn Woods', volcano: 'Volcano Ridge', lagoon: 'Lagoon Coast' } },
+  laps: { label: 'Laps', values: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, number: true },
+  difficulty: { label: 'CPU', values: { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' } },
+  items: { label: 'Items', values: { on: 'On', off: 'Off' } },
+  weather: { label: 'Weather', values: { day: 'Day', sunset: 'Sunset', night: 'Night', rain: 'Rain', random: 'Random' } },
+  ghost: { label: 'Ghost', values: { on: 'On', off: 'Off' } },
+  catchUp: { label: 'Catch-up', values: { off: 'Off', on: 'On' } },
+  sound: { label: 'Sound', values: { on: 'On', off: 'Off' } },
+  split: { label: '2 players', values: { side: 'Side by side', stacked: 'Stacked' } },
+};
+
+/** Keeps only known settings with allowed values. */
+export function cleanGameOpts(o) {
+  const out = {};
+  if (!o || typeof o !== 'object') return out;
+  for (const [k, def] of Object.entries(GAME_OPTS)) {
+    if (o[k] === undefined || !Object.hasOwn(def.values, String(o[k]))) continue;
+    out[k] = def.number ? Number(o[k]) : String(o[k]);
+  }
+  return out;
+}

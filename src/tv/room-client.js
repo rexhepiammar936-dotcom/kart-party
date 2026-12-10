@@ -101,6 +101,7 @@ export class RoomClient extends EventTarget {
         });
         this.emit('status', { text: 'Online', ok: true });
         this.emit('players');
+        this.emit('hello');
         // If we were mid-race when the TV lost its connection, tell the room again.
         if (this.state !== 'lobby') this.send(['s', this.state]);
         break;
@@ -153,6 +154,9 @@ export class RoomClient extends EventTarget {
         if (changed) this.emit('buttons', { slot, buttons, changed });
         break;
       }
+      case 'opts': // race settings changed on the admin page
+        this.emit('opts', m[1] || {});
+        break;
       case 'saved':
         this.emit('saved', m[1] || {});
         break;
@@ -178,6 +182,9 @@ export class RoomClient extends EventTarget {
 
   /** Game sets what each phone should display: {pos, lap, item}. Sent with the next broadcast. */
   setPlayerInfo(slot, info) { this.playerInfo[slot] = info; }
+
+  /** The lobby's race settings, so the room (and the admin page) knows them. Sent only when they change. */
+  sendOpts(o) { if (this.connected) this.send(['o', o]); }
 
   /** Results of the race that just ended, for the room to check and store (one message per race). */
   sendResults(data) { this.send(['res', data]); }

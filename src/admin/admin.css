@@ -28,3 +28,7 @@ button.danger { background: #c33; }
 .settings { display: grid; gap: 8px; max-width: 420px; }
 .settings label { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .settings input { width: 90px; font: inherit; padding: 5px; }
+
+.room-opts { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid #ffffff1a; }
+.room-opts label { display: flex; gap: 0.35rem; align-items: center; font-size: 0.9em; }
+.room-opts .note { flex-basis: 100%; font-size: 0.8em; }

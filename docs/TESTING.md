@@ -168,6 +168,15 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | All four levels finish 3 laps on all six tracks; respawns ≤ 1 (from item hits) | tested (headless races; Meadow winner: easy 104 s, normal 83 s, hard 69 s, expert 64 s; hard used to be 86 s) |
 | How beatable Hard and Expert feel with real players | **needs manual test by me** |
 
+## Admin: race settings per room
+
+| Test | Status |
+|---|---|
+| The TV reports its lobby settings to its room; the admin page shows them for each live room | tested (headless Chrome TV + admin page) |
+| Admin changes mode, CPU level and weather → the TV's lobby switches at once, shows a notice, and the Settings button summary updates | tested (headless Chrome) |
+| Unknown settings or values are dropped (shared `cleanGameOpts`) | tested by reading the code |
+| During a race the change applies from the next race | by design (the race already started with its settings); **check on the real site** |
+
 ## Later phases
 
 | Test | Status |

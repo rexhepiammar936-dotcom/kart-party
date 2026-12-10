@@ -1,5 +1,18 @@
 import { SAFE_RANGES, projectedHours, worstCaseRate } from '../shared/config.js';
 import { TRACK_INFO, fmtTime } from '../shared/results.js';
+import { GAME_OPTS } from '../shared/game-opts.js';
+
+/** Race settings form for one room (prefilled with what its TV reported). */
+function optsForm(r) {
+  const o = r.gameOpts || {};
+  const sel = (k, def) => `<label>${def.label} <select data-k="${k}">${Object.entries(def.values).map(([v, t]) =>
+    `<option value="${v}" ${String(o[k]) === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  return `<form class="room-opts" data-code="${esc(r.code)}">
+    ${Object.entries(GAME_OPTS).map(([k, def]) => sel(k, def)).join('')}
+    <button type="submit">Apply to this room</button>
+    <span class="muted note">${r.gameOpts ? 'Showing the TV\'s current settings.' : 'This TV hasn\'t reported its settings yet (older page).'} Changes reach the TV at once and count from its next race.</span>
+  </form>`;
+}
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -39,6 +52,8 @@ function render(d) {
     stat(hrs(t.race_ms), 'racing played') + stat(fmt(t.races), 'races finished') +
     stat(fmt(t.rooms), 'rooms created') + stat(fmt(t.peak_players), 'peak simultaneous players');
 
+  // Don't redraw the rooms while someone is editing a room's settings.
+  if ($('live').querySelector('form.dirty') || $('live').contains(document.activeElement)) return renderRest(d);
   $('live').innerHTML = d.live.length ? d.live.map((r) => `
     <div class="room">
       <h3>${esc(r.code)} <span class="pill">${esc(r.state)}</span>
@@ -48,7 +63,12 @@ function render(d) {
       <div class="muted">Race time: ${r.raceStartedAt ? fmt((d.now - r.raceStartedAt) / 1000) + ' s (current race)' : '—'} ·
         ${fmt(r.msgsPerSec, 1)} incoming msg/s · avg phone→TV→phone latency ${r.latencyMs == null ? '—' : r.latencyMs + ' ms'} ·
         reported ${fmt((d.now - r.updated) / 1000)} s ago</div>
+      ${optsForm(r)}
     </div>`).join('') : '<p class="muted">No active rooms. (Rooms report once a minute, so a new room can take up to a minute to appear.)</p>';
+  renderRest(d);
+}
+
+function renderRest(d) {
 
   // 30-day chart: % of free budget per day.
   const hist = [...d.history].reverse();
@@ -131,3 +151,21 @@ $('races').addEventListener('click', async (e) => {
 refresh();
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+
+// Room settings forms
+$('live').addEventListener('change', (e) => e.target.closest('form.room-opts')?.classList.add('dirty'));
+$('live').addEventListener('submit', async (e) => {
+  const f = e.target.closest('form.room-opts');
+  if (!f) return;
+  e.preventDefault();
+  const opts = {};
+  f.querySelectorAll('select[data-k]').forEach((s) => { opts[s.dataset.k] = s.value; });
+  const btn = f.querySelector('button');
+  btn.disabled = true; btn.textContent = 'Applying…';
+  try {
+    const r = await api('room-opts', { code: f.dataset.code, opts });
+    btn.textContent = r.tv ? 'Applied ✓' : 'Saved (TV offline: it gets them when it reconnects)';
+    f.classList.remove('dirty');
+  } catch (err) { btn.textContent = 'Failed: ' + err.message; }
+  setTimeout(() => { btn.disabled = false; btn.textContent = 'Apply to this room'; }, 2500);
+});

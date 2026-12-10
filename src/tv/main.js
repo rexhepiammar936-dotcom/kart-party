@@ -6,6 +6,7 @@ import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
 import { CUPS } from '../shared/results.js';
+import { cleanGameOpts } from '../shared/game-opts.js';
 
 const $ = (id) => document.getElementById(id);
 const room = new RoomClient();
@@ -160,6 +161,32 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settingsPanel
 addEventListener('pointerdown', (e) => { if (!$('settingsPanel').hidden && !e.target.closest('#settingsPanel, #settingsBtn')) openSettings(false); });
 document.querySelectorAll('#settingsPanel select').forEach((el) => el.addEventListener('change', () => setTimeout(settingsSummary)));
 settingsSummary();
+
+// ---- settings shared with the room / admin page ----
+const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', split: 'optSplit', sound: 'optSound' };
+const currentOpts = () => ({ mode: opts.mode, track: opts.track, laps: opts.laps, difficulty: opts.difficulty, items: opts.items, weather: opts.weather,
+  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, sound: sfx.muted ? 'off' : 'on' });
+let lastSent = '';
+function reportOpts(force) {
+  const o = currentOpts(), s = JSON.stringify(o);
+  if (s !== lastSent || force) { lastSent = s; room.sendOpts(o); }
+}
+room.addEventListener('hello', () => reportOpts(true));
+Object.values(OPT_IDS).forEach((id) => $(id).addEventListener('change', () => setTimeout(reportOpts)));
+room.addEventListener('opts', (e) => {
+  const o = cleanGameOpts(e.detail);
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'sound') { if ((v === 'off') !== sfx.muted) sfx.toggleMute(); $('optSound').value = v; continue; }
+    opts[k] = v;
+    $(OPT_IDS[k]).value = String(v);
+  }
+  store.set('kp_tv_opts', opts);
+  syncMode(); settingsSummary(); updateStart();
+  reportOpts(true);
+  const msg = game ? 'Race settings changed by the admin. They apply from the next race.' : 'Race settings changed by the admin.';
+  $('banner').hidden = false; $('banner').textContent = msg;
+  clearTimeout(window.__optT); window.__optT = setTimeout(() => { if ($('banner').textContent === msg) $('banner').hidden = true; }, 6000);
+});
 $('optSound').addEventListener('change', (e) => { if ((e.target.value === 'off') !== sfx.muted) sfx.toggleMute(); });
 function updateStart() {
   const n = room.players.filter((p) => p?.connected).length;

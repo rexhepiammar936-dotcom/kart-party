@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, cleanCar } from '../src/shared/config.js';
 import { checkResults, checkCup } from '../src/shared/results.js';
 import { checkGhost } from '../src/shared/ghost.js';
+import { cleanGameOpts } from '../src/shared/game-opts.js';
 
 const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE;
 
@@ -70,6 +71,17 @@ export class Room extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     const code = request.headers.get('X-Room-Code');
+
+    // Admin changes this room's race settings: stored, sent to the TV (which uses them from the next race).
+    if (url.pathname === '/internal/opts' && this.room) {
+      this.counts.internal++;
+      const o = cleanGameOpts(await request.json().catch(() => ({})));
+      this.room.gameOpts = { ...(this.room.gameOpts || {}), ...o };
+      await this.save();
+      this.sendTv(['opts', o]);
+      this.ctx.waitUntil(this.flushStats(false));
+      return Response.json({ ok: true, gameOpts: this.room.gameOpts, tv: !!this.tv() });
+    }
 
     if (url.pathname === '/internal/close') {
       this.counts.internal++;
@@ -216,6 +228,10 @@ export class Room extends DurableObject {
           else for (const w of this.ctx.getWebSockets('s' + m[1])) try { w.send(out); } catch {}
         } else if (m[0] === 's') {
           await this.setState(String(m[1]));
+        } else if (m[0] === 'o') {
+          // The TV's current race settings (sent when they change), shown on the admin page.
+          this.room.gameOpts = cleanGameOpts(m[1]);
+          await this.save();
         } else if (m[0] === 'res') {
           await this.saveResults(m[1]);
         } else if (m[0] === 'close') {
@@ -365,6 +381,7 @@ export class Room extends DurableObject {
       latencyMs: c.rttN ? Math.round(c.rttSum / c.rttN) : null,
       players: (this.room?.players || []).map((p, i) => p && { slot: i, name: p.name, connected: p.connected }).filter(Boolean),
       tvConnected: !!this.tv(), raceStartedAt: this.racingSince || null, settings: this.room?.settings || null,
+      gameOpts: this.room?.gameOpts || null,
     };
   }
 
