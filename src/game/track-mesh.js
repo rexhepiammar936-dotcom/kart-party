@@ -1,6 +1,7 @@
 // Builds the 3D track (road, kerbs, grass, barriers, embankments) and scenery from a TrackPath.
 import * as THREE from 'three';
 import { TRACK } from './tuning.js';
+const WIDEN = TRACK.widen || 1;
 import { instanced } from './models.js';
 
 function roadTexture() {
@@ -108,7 +109,7 @@ export function bendCornerVertex(x, z, turn, k, R = 26) {
   const d = dx * -Math.cos(phi) + z * Math.sin(phi); // distance from the centre along the mid radius
   const t = dx * Math.sin(phi) + z * Math.cos(phi);  // position along the segment's chord
   const a2 = Math.min(turn, Math.max(0, phi + (t / (R * Math.sin(half))) * half));
-  const r2 = R + (d - R * Math.cos(half));           // keep the lateral offset from the centre line
+  const r2 = R + (d - R * Math.cos(half)) * WIDEN;   // lateral offset from the centre line (widened)
   return [R - r2 * Math.cos(a2), r2 * Math.sin(a2)];
 }
 
@@ -171,7 +172,7 @@ function bentCorner(model, file) {
         // new points by interpolated radius and angle, so long straight strips follow the curve.
         const pol = tri.map(([x, z]) => cornerPolar(x, z, turn));
         const n = 6;
-        const pt = (u, v) => { const w = 1 - u - v; const r = w * pol[0][0] + u * pol[1][0] + v * pol[2][0]; const a = w * pol[0][1] + u * pol[1][1] + v * pol[2][1]; const y = w * tri[0][2] + u * tri[1][2] + v * tri[2][2]; return [26 - r * Math.cos(a), y, r * Math.sin(a)]; };
+        const pt = (u, v) => { const w = 1 - u - v; const r = 26 + (w * pol[0][0] + u * pol[1][0] + v * pol[2][0] - 26) * WIDEN; const a = w * pol[0][1] + u * pol[1][1] + v * pol[2][1]; const y = w * tri[0][2] + u * tri[1][2] + v * tri[2][2]; return [26 - r * Math.cos(a), y, r * Math.sin(a)]; };
         for (let a = 0; a < n; a++) for (let b = 0; b < n - a; b++) {
           const A = pt(a / n, b / n), B = pt((a + 1) / n, b / n), C = pt(a / n, (b + 1) / n);
           P.push(...A, ...B, ...C); N.push(...nrm[0], ...nrm[1], ...nrm[2]);
@@ -209,14 +210,17 @@ export function buildTrackScene(track, models) {
     underMat.side = THREE.DoubleSide; // the ribbon's triangles face down; draw both sides
     underMat.vertexColors = false;
     // At 0.095 m it sits just under the straights' asphalt (top at 0.1 m) and forms the corners' road surface.
-    root.add(new THREE.Mesh(ribbon(track, [{ lat: -(R - 0.55), dy: 0.095 }, { lat: R - 0.55, dy: 0.095 }], { colorFn: () => '#ffffff', step: 1 }), underMat));
+    const asphaltHalf = 6.05 * WIDEN; // the pieces' asphalt edge (kerbs sit outside it)
+    root.add(new THREE.Mesh(ribbon(track, [{ lat: -asphaltHalf, dy: 0.095 }, { lat: asphaltHalf, dy: 0.095 }], { colorFn: () => '#ffffff', step: 1 }), underMat));
     for (const pl of track.course.placements) {
       const m = models[pl.file];
       if (!m) continue;
       const o = (CORNER_TURN[pl.file] ? bentCorner(m, pl.file) : m).clone(true);
       o.position.set(pl.x, 0, pl.z);
       o.rotation.y = pl.yaw;
-      o.scale.set(pl.mirror ? -1 : 1, 1, pl.stretch || 1);
+      // Corners are widened while being bent; straights are widened by scaling across the road.
+      const wide = CORNER_TURN[pl.file] ? 1 : WIDEN;
+      o.scale.set((pl.mirror ? -1 : 1) * wide, 1, pl.stretch || 1);
       root.add(o);
     }
   }
@@ -280,7 +284,8 @@ export function buildTrackScene(track, models) {
   const place = (name, list) => { if (models[name] && list.length) root.add(instanced(models[name], list)); };
   // Start: light gantry across the track, grandstands on the left, pit garages and paddock on the right.
   const sf = at(0, 0);
-  place('start-light-gantry', [M(sf.x, 0, sf.z, Math.atan2(sf.tx, sf.tz), 1)]);
+  place('start-light-gantry', [new THREE.Matrix4().compose(new THREE.Vector3(sf.x, 0, sf.z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(sf.tx, sf.tz)), new THREE.Vector3(WIDEN, 1, 1))]);
   // Keep the start-area props on the start straight itself (they would pile up around corners).
   const straightAt = (s) => Math.abs(track.k[track.idx(s)]) < 0.004;
   let sA = 0, sB = 0;

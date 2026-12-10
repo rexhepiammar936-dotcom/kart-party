@@ -35,7 +35,7 @@ export class RaceLogic {
     const order = [...this.karts].sort((a, b) => (b.human - a.human) || a.slot - b.slot);
     order.forEach((k, row) => {
       const back = 6 + row * 6;
-      k.place(track, this.L - back, row % 2 ? 3.8 : -3.8);
+      k.place(track, this.L - back, row % 2 ? 4.5 : -4.5);
       k.dist = -back;
     });
     this.rank(); // so positions/standings exist before the first update

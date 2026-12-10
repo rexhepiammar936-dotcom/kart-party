@@ -5,6 +5,7 @@ import { RaceLogic } from './race-logic.js';
 import { buildTrackScene } from './track-mesh.js';
 import { makeKartModel, WHEEL_RADIUS } from './models.js';
 import { KART, RACE } from './tuning.js';
+import { Particles } from './particles.js';
 import { BTN, PLAYER_COLORS } from '../shared/config.js';
 import { layoutViewports } from './game-layout.js';
 export { layoutViewports };
@@ -44,6 +45,9 @@ export class Game {
     sun.position.set(60, 120, 40);
     this.scene.add(sun);
     this.scene.add(buildTrackScene(this.track, models));
+    this.sparks = new Particles(this.scene, 1600, 0.42);   // drift sparks
+    this.flames = new Particles(this.scene, 600, 0.9);     // boost flames
+    this.tmpColor = new THREE.Color();
 
     // Blob shadow texture
     const sc = document.createElement('canvas'); sc.width = sc.height = 64;
@@ -112,20 +116,13 @@ export class Game {
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.06;
     root.add(shadow);
-    // Drift sparks (two glowing quads at the rear wheels) and a boost flame.
-    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-    const sparks = [-1, 1].map((sx) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), sparkMat);
-      m.position.set(sx * 0.85, 0.25, -1.8); // at the rear wheels
-      root.add(m);
-      return m;
-    });
+    // Boost flame (drift sparks are particles, see emitEffects).
     const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.8, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
     flame.rotation.x = -Math.PI / 2;
     flame.position.set(0, 0.55, -3.0); // behind the gearbox
     root.add(flame);
     this.scene.add(root);
-    return { root, body, sparks, sparkMat, flame, wheels: body.userData.wheels, spin: 0 };
+    return { root, body, flame, wheels: body.userData.wheels, spin: 0, sparkAcc: 0, flameAcc: 0 };
   }
 
   buildHud() {
@@ -256,9 +253,7 @@ export class Game {
       o.body.rotation.x = hillPitch + k.pitch;  // hills + nose dip when braking / lift when accelerating
       o.body.rotation.z = k.roll;               // lean in corners
       o.body.position.y = k.hop;                // little hop on impacts and drift starts
-      const lvl = k.drifting ? k.driftLevel : 0;
-      o.sparks.forEach((s) => { s.visible = k.drifting; s.scale.setScalar(lvl ? 0.8 + Math.random() * 0.6 : 0.4); });
-      o.sparkMat.color.set(lvl ? KART.miniTurbo[lvl - 1].color : 0xfff3c0);
+      if (!this.paused) this.emitEffects(k, o, dt);
       // Wheels roll with the car's speed; front wheels follow the steering.
       o.spin += (k.speed * dt) / WHEEL_RADIUS;
       for (const [name, w] of Object.entries(o.wheels || {})) {
@@ -269,6 +264,7 @@ export class Game {
       o.flame.scale.set(1, 0.7 + Math.random() * 0.6, 1);
     });
 
+    if (!this.paused) { this.sparks.update(dt); this.flames.update(dt); }
     const W = this.container.clientWidth, H = this.container.clientHeight;
     this.renderer.setScissorTest(true);
     this.renderer.setViewport(0, 0, W, H); this.renderer.setScissor(0, 0, W, H);
@@ -291,6 +287,38 @@ export class Game {
     });
     this.renderer.setScissorTest(false);
     if (this.spareEl) this.drawMinimap();
+  }
+
+  /** Drift sparks from both rear wheels (colour = mini-turbo level) and boost flames from the exhaust. */
+  emitEffects(k, o, dt) {
+    const yaw = k.visYaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    const at = (lx, ly, lz) => [k.x + rx * lx + fx * lz, k.y + 0.1 + ly, k.z + rz * lx + fz * lz];
+    const vx = k.vx, vz = k.vz;
+    if (k.drifting && Math.abs(k.speed) > 5) {
+      const lvl = k.driftLevel;
+      this.tmpColor.set(lvl ? KART.miniTurbo[lvl - 1].color : 0xfff0c8);
+      if (lvl) this.tmpColor.multiplyScalar(1.4); // charged sparks glow brighter
+      o.sparkAcc += dt * (lvl ? 90 : 45);
+      while (o.sparkAcc >= 1) {
+        o.sparkAcc -= 1;
+        for (const side of [-1, 1]) {
+          const [x, y, z] = at(side * 0.85, 0.05, -1.85);
+          const spread = (Math.random() - 0.5) * 3;
+          this.sparks.emit(x, y, z,
+            vx * 0.5 - fx * 3 + rx * (side * 2.2 + spread), 2 + Math.random() * 3.5, vz * 0.5 - fz * 3 + rz * (side * 2.2 + spread),
+            0.18 + Math.random() * 0.22, this.tmpColor);
+        }
+      }
+    } else o.sparkAcc = 0;
+    if (k.boostT > 0) {
+      o.flameAcc += dt * 70;
+      while (o.flameAcc >= 1) {
+        o.flameAcc -= 1;
+        const [x, y, z] = at((Math.random() - 0.5) * 0.3, 0.55 + (Math.random() - 0.5) * 0.2, -2.9);
+        this.tmpColor.setHSL(0.05 + Math.random() * 0.08, 1, 0.55);
+        this.flames.emit(x, y, z, vx * 0.6 - fx * 9, (Math.random() - 0.3) * 1.5, vz * 0.6 - fz * 9, 0.12 + Math.random() * 0.1, this.tmpColor, 0);
+      }
+    } else o.flameAcc = 0;
   }
 
   updateVpHud(i, k) {
@@ -409,6 +437,7 @@ export class Game {
     this.room.removeEventListener('join', this.onRoomJoin);
     this.room.removeEventListener('leave', this.onRoomLeave);
     this.room.removeEventListener('buttons', this.onRoomButtons);
+    this.sparks?.dispose(); this.flames?.dispose();
     this.renderer.dispose();
     this.container.innerHTML = '';
   }

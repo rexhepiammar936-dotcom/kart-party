@@ -50,7 +50,7 @@ export class Kart {
     this.visYaw = this.heading;
     this.speed = 0; this.slide = 0; this.yawRate = 0;
     this.boostT = 0; this.drifting = false; this.driftCharge = 0; this.driftLevel = 0;
-    this.hop = 0; this.hopV = 0;
+    this.hop = 0; this.hopV = 0; this.visOff = 0;
     this.hint = -1;
     const nn = track.nearest(this.x, this.z);
     this.hint = nn.i; this.s = nn.s; this.lat = nn.lat;
@@ -84,7 +84,7 @@ export class Kart {
       let lvl = 0;
       KART.miniTurbo.forEach((m, i) => { if (this.driftCharge >= m.at) lvl = i + 1; });
       if (lvl > this.driftLevel) { this.driftLevel = lvl; this.events.push('spark' + lvl); }
-      const lost = this.speed < KART.driftMinSpeed * 0.65 || this.offroad;
+      const lost = Math.hypot(this.speed, this.slide) < KART.driftMinSpeed * 0.65 || this.speed < 2 || this.offroad;
       if (!inp.drift || lost) {
         if (!lost && this.driftLevel > 0) {
           this.boostT = Math.max(this.boostT, KART.miniTurbo[this.driftLevel - 1].boost);
@@ -134,13 +134,22 @@ export class Kart {
     const vx0 = this.vx, vz0 = this.vz;
     this.heading = wrapAngle(this.heading + dHeading);
     this.setVelocity(vx0, vz0);
+    // Grip pulls the sideways slide back to zero. Arcade: most of that sideways speed is turned back into
+    // forward speed, but never more than the car had: total speed is kept (minus a little tyre scrub),
+    // so turning can never make the car faster than driving straight.
+    const total = Math.hypot(this.speed, this.slide);
     const grip = this.drifting ? KART.gripDrift : this.offroad ? KART.gripOffroad : KART.gripRoad;
     const lostSide = this.slide * (1 - Math.exp(-grip * dt));
     this.slide -= lostSide;
-    // Arcade: grip turns most of the lost sideways speed back into forward speed instead of wasting it.
     const carry = this.drifting ? KART.driftCarry : KART.gripCarry;
-    this.speed += Math.abs(lostSide) * carry * Math.sign(this.speed || 1);
-    if (this.drifting) this.slide += this.driftDir * KART.driftSlide * dt * Math.min(1, this.speed / 20); // swing out
+    const keepTotal = Math.max(0, total - Math.abs(lostSide) * (1 - carry));
+    const fwd = Math.sqrt(Math.max(0, keepTotal * keepTotal - this.slide * this.slide));
+    if (fwd > Math.abs(this.speed)) this.speed = fwd * Math.sign(this.speed || 1);
+    // Cornering drag: turning scrubs a little speed (more the harder you turn).
+    this.speed -= this.speed * Math.abs(dHeading / dt) * KART.turnDrag * dt;
+    // Drifting: the rear swings OUT of the turn, i.e. the car slides toward the outside.
+    // driftDir +1 = turning right, so the outside is the left = negative slide.
+    if (this.drifting) this.slide -= this.driftDir * KART.driftSlide * dt * Math.min(1, this.speed / 20);
 
     // ---- move ----
     this.x += this.vx * dt;
@@ -154,9 +163,12 @@ export class Kart {
     this.pitch += (Math.max(-0.06, Math.min(0.06, -longAcc * 0.003)) - this.pitch) * Math.min(1, dt * 8);
     this.hopV -= 12 * dt; this.hop += this.hopV * dt;
     if (this.hop < 0) { this.hop = 0; this.hopV = 0; }
-    const slideYaw = Math.atan2(-this.slide, Math.max(4, Math.abs(this.speed))) * 0.5;
-    const targetYaw = this.heading + (this.drifting ? this.driftDir * KART.driftYaw : 0) + slideYaw;
-    this.visYaw += wrapAngle(targetYaw - this.visYaw) * Math.min(1, dt * 10);
+    // Drift look: the nose points further INTO the turn than the direction of travel. Turning right lowers
+    // the heading, so a right drift (driftDir +1) rotates the body to a lower yaw.
+    // The body follows the heading exactly; only the drift angle eases in and out.
+    const targetOff = this.drifting ? -this.driftDir * KART.driftYaw : 0;
+    this.visOff = (this.visOff || 0) + (targetOff - (this.visOff || 0)) * Math.min(1, dt * 8);
+    this.visYaw = this.heading + this.visOff;
   }
 
   /** Keep the kart inside the barriers. Checks the nose, the tail and the centre. */

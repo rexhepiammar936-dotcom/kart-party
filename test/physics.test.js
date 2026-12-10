@@ -88,5 +88,45 @@ test('a 4-car pile-up (cars overlapping at the start) never leaves cars stuck in
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
     assert.ok(Math.hypot(ks[i].x - ks[j].x, ks[i].z - ks[j].z) > 1.2, `karts ${i} and ${j} overlap`);
   }
-  assert.ok(ks.every((k) => k.speed > 10), 'everyone got going');
+  assert.ok(ks.every((k) => k.speed > 5), 'everyone keeps moving (some may be recovering on the grass)');
+});
+
+// Open flat ground with no walls, for pure handling tests.
+const flat = { tx: [0], tz: [1], nearest: () => ({ i: 0, s: 0, lat: 0, y: 0, tx: 0, tz: 1, slope: 0 }) };
+const runFlat = (k, secs) => { for (let t = 0; t < secs; t += 1 / 120) k.update(1 / 120, flat); };
+
+test('turning never makes a car faster than driving straight', () => {
+  const speedWith = (steer) => {
+    const k = new Kart(0); k.hint = 0;
+    k.input = { steer: 0, accel: true, brake: false, drift: false };
+    runFlat(k, 8);
+    k.input.steer = steer;
+    let max = 0;
+    for (let t = 0; t < 4; t += 1 / 120) { k.update(1 / 120, flat); max = Math.max(max, Math.hypot(k.vx, k.vz)); }
+    return { max, end: Math.hypot(k.vx, k.vz) };
+  };
+  const straight = speedWith(0);
+  for (const steer of [0.3, 0.6, 1, -1]) {
+    const t = speedWith(steer);
+    assert.ok(t.max <= straight.max + 0.05, `steer ${steer}: max ${t.max.toFixed(2)} vs straight ${straight.max.toFixed(2)}`);
+    assert.ok(t.end < straight.end, `steer ${steer}: holding a turn costs some speed`);
+  }
+});
+
+test('drift: the rear swings out of the turn, the nose points into it, and it pays out a boost', () => {
+  for (const dir of [1, -1]) {
+    const k = new Kart(0); k.hint = 0;
+    k.input = { steer: 0, accel: true, brake: false, drift: false };
+    runFlat(k, 8);
+    const v0 = Math.hypot(k.vx, k.vz);
+    k.input.steer = 0.8 * dir; k.input.drift = true;
+    runFlat(k, 2.6);
+    assert.ok(k.drifting, 'still drifting');
+    assert.ok(Math.sign(k.slide) === -dir, `slides toward the outside (slide ${k.slide.toFixed(2)})`);
+    assert.ok(Math.sign(k.visYaw - k.heading) === -dir, 'body turned into the turn');
+    assert.ok(Math.hypot(k.vx, k.vz) > v0 * 0.75, 'keeps most of its speed');
+    assert.ok(k.driftLevel >= 2, `mini-turbo charged (level ${k.driftLevel})`);
+    k.input.drift = false; k.update(1 / 120, flat);
+    assert.ok(k.boostT > 0.5, 'boost on release');
+  }
 });

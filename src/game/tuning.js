@@ -19,10 +19,11 @@ export const KART = {
   // Grip: how fast sideways sliding dies out (1/s). Higher = more grip.
   gripRoad: 9,
   gripOffroad: 4,
-  gripDrift: 1.8,
+  gripDrift: 7,
   gripCarry: 0.85,        // share of the killed sideways speed turned back into forward speed (arcade)
-  driftCarry: 0.5,
-  driftSlide: 5,          // outward push while drifting (m/s²)
+  driftCarry: 0.9,
+  driftSlide: 2.5,        // outward push while drifting (m/s²)
+  turnDrag: 0.06,         // cornering scrub: speed lost per (rad/s of turning) per second
   // Collisions
   wallRestitution: 0.25,  // rebound off barriers (0 = dead stop, 1 = full bounce)
   wallScrape: 0.02,       // speed lost along the wall per m/s of impact
@@ -37,7 +38,7 @@ export const KART = {
   driftTurnBase: 0.55,    // turn while drifting = dir * (base + range * steer·dir)
   driftTurnRange: 0.65,
   driftTurnMul: 1.25,
-  driftYaw: 0.38,         // visual slide angle
+  driftYaw: 0.32,         // how far the body is turned into the drift (visual only)
   miniTurbo: [            // charge thresholds (s) → boost duration (s), spark colour
     { at: 0.75, boost: 0.7, color: 0x4fb8ff },
     { at: 1.5, boost: 1.1, color: 0xff9a2e },
@@ -65,8 +66,9 @@ export const RACE = {
 };
 
 export const TRACK = {
-  roadHalf: 6.6,          // track pieces: 12 m road + kerbs = 13.2 m wide
-  offroadHalf: 11.5,      // grass strip ends here
-  wallHalf: 11.5,         // barrier position (cars are held inside this minus their radius)
+  widen: 1.25,            // the pack's track pieces are widened by this factor (12 m road -> 15 m)
+  roadHalf: 6.6 * 1.25,   // road + kerbs: 13.2 m * 1.25 = 16.5 m wide
+  offroadHalf: 13.2,      // grass strip ends here
+  wallHalf: 13.2,         // barrier position (cars are held inside this minus their radius)
   samples: 2400,
 };

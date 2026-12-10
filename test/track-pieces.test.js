@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bendCornerVertex, cornerSegmentOf } from '../src/game/track-mesh.js';
 import { buildCourse, closureError } from '../src/game/pieces.js';
+import { TRACK } from '../src/game/tuning.js';
+const W = TRACK.widen || 1;
 import { TRACKS } from '../src/game/track.js';
 
 const R = 26, SEG = Math.PI / 12;
@@ -26,7 +28,7 @@ for (const [name, turn] of [['90°', Math.PI / 2], ['45°', Math.PI / 4], ['hair
         for (const p of tri) {
           const [x, z] = bendCornerVertex(p[0], p[1], turn, seg);
           const off = p === quad[0] || p === quad[1] ? -6.6 : 6.6;
-          assert.ok(Math.abs(Math.hypot(x - R, z) - (R + off)) < 1e-6, 'constant lateral offset = smooth arc');
+          assert.ok(Math.abs(Math.hypot(x - R, z) - (R + off * W)) < 1e-6, 'constant (widened) lateral offset = smooth arc');
         }
       }
     }
