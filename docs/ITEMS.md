@@ -13,7 +13,7 @@ Drive through a floating **?** box to get an item. Tap the **ITEM** button on yo
 | Star | ⭐ | Invincible, a bit faster, ignores grass slowdown. Cars you touch spin out | 7 s |
 | Oil slick | 🛢️ | Dropped behind you. Cars on it lose grip and their steering wanders, but they don't spin | Stays 25 s |
 
-**Coins:** lines of coins lie on every track. Each coin adds 0.6 % top speed, up to 10 coins (+6 %). Getting hit makes you lose 2–3 coins (none for oil).
+**Coins:** lines of coins lie on every track. Each coin adds 1 % top speed, up to 10 coins (+10 %). Getting hit makes you lose 2–3 coins (none for oil).
 
 **Getting hit:** banana, rocket, bomb and star hits spin you out (1.1–1.7 s, you slow down and can't steer). Oil makes you slide for 1.8 s. A shield absorbs one hit; the star makes you immune to all of them.
 

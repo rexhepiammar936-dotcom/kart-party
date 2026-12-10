@@ -55,7 +55,7 @@ export const KART = {
   slipGrip: 0.18,         // grip multiplier on oil
   slipSteer: 0.3,         // steering left on oil
   starSpeed: 1.12,        // top speed multiplier with the star
-  coinSpeed: 0.006,       // +0.6 % top speed per coin...
+  coinSpeed: 0.01,        // +1 % top speed per coin...
   maxCoins: 10,           // ...up to this many coins
 };
 

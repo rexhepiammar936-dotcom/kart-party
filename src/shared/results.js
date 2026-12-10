@@ -19,7 +19,7 @@ export const TRACK_INFO = {
   volcano: { name: 'Volcano Ridge', length: 960.0 },
   lagoon: { name: 'Lagoon Coast', length: 991.4 },
 };
-export const MAX_AVG_SPEED = 56;  // m/s over a whole lap; a car's boosted top speed is ~49 m/s (with 10 coins)
+export const MAX_AVG_SPEED = 56;  // m/s over a whole lap; a car's boosted top speed is ~51 m/s (with 10 coins)
 export const MAX_LAPS = 9;
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
 export const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
