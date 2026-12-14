@@ -316,7 +316,8 @@ async function runJoin() {
   const code = String(opt('join')).toUpperCase();
   const n = Number(opt('phones', 4));
   const minutes = Number(opt('minutes', 60));
-  const phones = Array.from({ length: n }, (_, i) => new SimPhone(code, `Bot ${i + 1}`, { uuid: `sim-bot-${code}-${i}` }));
+  const names = String(opt('names', '') || '').split(',').filter(Boolean); // --names Ana,Leon,... (optional)
+  const phones = Array.from({ length: n }, (_, i) => new SimPhone(code, names[i] || `Bot ${i + 1}`, { uuid: `sim-bot-${code}-${i}` }));
   for (const p of phones) {
     const m = await p.open();
     console.log(p.name, m[0] === 'welcome' ? `joined slot ${m[1].slot}` : `error ${m[1]}`);

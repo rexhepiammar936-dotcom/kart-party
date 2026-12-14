@@ -467,6 +467,7 @@ export class Game {
         look.set(c.x + (look.x - c.x) * b, (look.y) * b, c.z + (look.z - c.z) * b);
       }
       cam.lookAt(look);
+      if (this.camHook) this.camHook(cam, k, i); // screenshots: a free camera can take over (window.__kpGame.camHook)
 
       // Boost "speed" feel: the field of view widens a little while boosting.
       const o = this.kartObjs[slot];
