@@ -46,7 +46,7 @@
 .grid-area { position: relative; min-height: 0; display: grid; grid-template-rows: auto 1fr; gap: 1.4rem; }
 .start-line { height: 1.5rem; border-radius: 0.15rem; outline: 0.15rem solid var(--ink);
   background: repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) 0 0 / 1.5rem 1.5rem; }
-.slots { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, 1fr); column-gap: 2.4rem; row-gap: 1.1rem; min-height: 0; }
+.slots { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, minmax(0, 1fr)); column-gap: 2.4rem; row-gap: 1.1rem; min-height: 0; }
 /* staggered like a real grid: the right column starts half a box further back */
 .slot:nth-child(1) { grid-area: 1 / 1 / 3 / 2; }
 .slot:nth-child(2) { grid-area: 2 / 2 / 4 / 3; }
@@ -160,3 +160,13 @@
 .edit-races:hover { border-color: var(--paint); background: #ffffff22; }
 .edit-races:focus-visible { outline: 0.15rem solid var(--amber); outline-offset: 0.2rem; }
 .edit-races[aria-expanded="true"] { border-color: var(--amber); }
+
+/* results and records: a smaller second code in the grid's free corner (left of box 4, at the back) */
+.results-card { grid-area: 5 / 1 / 6 / 2; min-height: 0; align-self: stretch; display: grid; grid-template-columns: auto 1fr; gap: 0.8rem; align-items: center;
+  background: var(--tarmac-dark); border-radius: 0.5rem; padding: 0.5rem; color: var(--paint); text-decoration: none; overflow: hidden; container-type: size; }
+.res-qr { box-sizing: border-box; height: min(100cqh, 7rem); aspect-ratio: 1; background: #fff; padding: 0.3rem; border-radius: 0.3rem; } /* fits the free grid cell */
+.res-qr svg { width: 100%; height: 100%; display: block; }
+.results-card b { display: block; font-size: 1.1rem; line-height: 1.15; font-weight: 800; font-style: italic; }
+.results-card span { display: block; font-size: 0.8rem; color: var(--dim); line-height: 1.25; margin-top: 0.15rem; }
+.results-card small { display: block; margin-top: 0.25rem; font-size: 0.78rem; font-weight: 700; color: var(--amber); word-break: break-all; }
+.results-card:focus-visible { outline: 0.15rem solid var(--amber); outline-offset: 0.2rem; }

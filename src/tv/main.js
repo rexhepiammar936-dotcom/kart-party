@@ -41,6 +41,13 @@ function renderCode(code) {
   qr.addData(url);
   qr.make();
   $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  // Smaller second code: the public results page.
+  const res = `${publicUrl}/results`;
+  const rq = qrcode(0, 'M');
+  rq.addData(res);
+  rq.make();
+  $('resQr').innerHTML = rq.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  $('resUrl').textContent = res.replace(/^https?:\/\//, '');
 }
 
 // ---- slots ----
@@ -63,6 +70,7 @@ function buildSlots() {
       btns: Object.fromEntries([...el.querySelectorAll('.btns span')].map((s) => [s.dataset.b, s])),
     });
   }
+  wrap.appendChild($('resCard')); // results code sits in the grid's free corner (next to box 4)
 }
 
 function renderPlayers() {
