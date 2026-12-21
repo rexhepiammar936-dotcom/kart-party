@@ -70,7 +70,6 @@ function buildSlots() {
       btns: Object.fromEntries([...el.querySelectorAll('.btns span')].map((s) => [s.dataset.b, s])),
     });
   }
-  wrap.appendChild($('resCard')); // results code sits in the grid's free corner (next to box 4)
 }
 
 function renderPlayers() {

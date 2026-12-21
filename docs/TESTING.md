@@ -288,3 +288,5 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Add to Home Screen on a real iPhone opens full screen | needs manual test by you |
 | Steering switch (Tilt / Touch) in the phone's top bar next to the ping; stays in step with the settings sheet | tested (browser phone at 844×390 and 667×375: switch both ways, label and settings follow) |
 | Lobby: smaller QR code for the results page in the grid's free corner (next to box 4); race card and Start button stay fully visible | tested (screenshots at 1280×600 to 1920×1080, empty, custom cup and with 3 players) |
+| Results QR moved to its own small board under the join board (left column); fits without overlap | tested (measured at 8 window sizes from 1024×640 to 1920×1080) |
+| Phone top bar: 🏆 button opens Results and records in a new tab (the controller tab stays open) | tested (browser phone: link and size checked at 844×390 and 667×375) |
