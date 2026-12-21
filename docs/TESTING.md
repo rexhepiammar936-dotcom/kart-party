@@ -262,3 +262,5 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Lobby fits browser windows that are wider than a TV (100 % zoom on laptops): text size follows the window height too; cards scroll inside if ever needed | tested (measured and screenshotted at 1920×940, 1536×730, 1440×780, 1366×650, 1280×600: nothing past the bottom) |
 | Lobby for projectors: light background, dark markings and text, dark cards with white text, outlined player numbers | tested (screenshots at 1280×720 and 1920×1080, empty and with players) |
 | Lobby on your projector | needs manual test by you |
+| Phone: no double-tap or pinch zoom (touch-action on every element, plus a guard for iPhones, which ignore user-scalable=no); name box still editable | tested (browser phone: touch settings checked, double taps leave zoom at 1, join and buttons still work) |
+| Double-tap zoom gone on a real iPhone and Android phone | needs manual test by you |

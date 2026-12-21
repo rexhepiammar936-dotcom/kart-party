@@ -7,7 +7,7 @@
   /* old names still used by the controller script */
   --bg: var(--asphalt); --panel: var(--tarmac); --text: var(--paint); --muted: var(--dim); --accent: var(--amber);
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; } /* no double-tap zoom anywhere (iPhones ignore user-scalable=no) */
 html, body { margin: 0; height: 100%; color: var(--paint); font-family: var(--font); overflow: hidden; overscroll-behavior: none;
   background-color: var(--asphalt);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"); }
@@ -16,7 +16,7 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 .screen { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 22px 20px; overflow-y: auto; touch-action: pan-y; }
+.center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 22px 20px; overflow-y: auto; }
 .logo { margin: 0; font-size: 36px; line-height: 1; font-weight: 900; font-style: italic; font-stretch: 125%; color: var(--paint); }
 .msg { font-size: 19px; font-weight: 600; max-width: 24em; margin: 0; }
 .small { font-size: 13px; color: var(--dim); margin: 0; max-width: 28em; }
@@ -67,6 +67,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); out
 
 /* ---- controller ---- */
 .pad { display: grid; grid-template-rows: auto 1fr; }
+.pad, .pad * { touch-action: none; } /* the controller: no scrolling or zooming at all */
 .bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--tarmac); font-size: 15px; min-height: 46px; border-bottom: 3px solid var(--me); }
 .dot { width: 12px; height: 26px; border-radius: 3px; background: var(--me); flex: none; }
 #meName { font-size: 18px; font-weight: 900; font-style: italic; }
@@ -97,7 +98,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); out
 .tv-banner { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); background: var(--kerb); color: #fff; padding: 8px 14px; border-radius: 5px; font-weight: 700; font-size: 14px; }
 
 /* settings sheet */
-.sheet { position: fixed; inset: 0; background: #000b; display: grid; place-items: center; z-index: 20; touch-action: pan-y; }
+.sheet { position: fixed; inset: 0; background: #000b; display: grid; place-items: center; z-index: 20; }
+.sheet, .sheet * { touch-action: manipulation; } /* settings can scroll, but not zoom */
+.sheet input[type=range] { touch-action: none; }
 .sheet-inner { background: var(--tarmac); border-radius: 8px; padding: 16px 20px 18px; width: min(560px, 94vw); max-height: 92vh; overflow-y: auto; display: grid; gap: 4px; }
 .sheet h2 { margin: 0 0 6px; font-size: 26px; font-weight: 900; font-style: italic; font-stretch: 112%; }
 .sheet .lbl { margin-top: 8px; }
