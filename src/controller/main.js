@@ -244,7 +244,7 @@ function setRaceInfo(state, me) {
   } else if (state === 'results') {
     el.innerHTML = `${me?.[3] ? `<b>${ordinal(me[3])}</b> · ` : ''}Results on the TV. DRIFT = rematch, BRAKE = lobby`;
   } else {
-    el.textContent = 'In the lobby, waiting for the host…';
+    el.textContent = 'Waiting for the host';
   }
 }
 
