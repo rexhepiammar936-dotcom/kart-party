@@ -286,3 +286,4 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Holding the phone the other way round flips the turned layout | needs manual test by you (needs a real motion sensor) |
 | Home Screen app: manifest (full screen, landscape), icon, iPhone meta tags; tip on the join screen in iPhone Safari | tested (files served by the Worker; tip logic code check) |
 | Add to Home Screen on a real iPhone opens full screen | needs manual test by you |
+| Steering switch (Tilt / Touch) in the phone's top bar next to the ping; stays in step with the settings sheet | tested (browser phone at 844×390 and 667×375: switch both ways, label and settings follow) |
