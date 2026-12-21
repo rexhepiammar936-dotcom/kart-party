@@ -603,11 +603,15 @@ $('leaveBtn').addEventListener('click', () => {
   showMessage('You left the room. Join again with the code on the TV.', { codeForm: true });
   $('codeInput').value = code || '';
 });
-$('closeSettings').addEventListener('click', () => {
+function closeSettings() {
   const n = $('nameEdit').value.trim().slice(0, 12);
   if (n && n !== profile.name) { profile.name = n; sendProfile(); }
   $('scrSettings').hidden = true;
-});
+}
+$('closeSettings').addEventListener('click', closeSettings);
+$('closeSettingsTop').addEventListener('click', closeSettings);
+// Tapping the dimmed area around the settings closes them too.
+$('scrSettings').addEventListener('click', (e) => { if (e.target === $('scrSettings')) closeSettings(); });
 $('sens').addEventListener('input', (e) => { settings.sens = +e.target.value; saveSettings(); });
 $('dead').addEventListener('input', (e) => { settings.dead = +e.target.value; saveSettings(); });
 $('auto').addEventListener('change', (e) => { settings.auto = e.target.checked; saveSettings(); updateButtons(); });
