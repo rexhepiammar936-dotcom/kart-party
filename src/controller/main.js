@@ -18,7 +18,8 @@ const profile = store.get('kp_profile', { name: '', color: PLAYER_COLORS[Math.fl
 profile.car = cleanCar(profile.car);
 const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // autoCenter: re-centre the tilt automatically whenever the phone is turned to landscape (on by default on iPhone/iPad).
-const settings = Object.assign({ mode: 'tilt', sens: 1, dead: 3, auto: false, vib: true, center: 0, autoCenter: IS_IOS }, store.get('kp_settings', {}));
+// raceCenter: re-centre during every race countdown, when everyone holds the phone straight (on for everyone).
+const settings = Object.assign({ mode: 'tilt', sens: 1, dead: 3, auto: false, vib: true, center: 0, autoCenter: IS_IOS, raceCenter: true }, store.get('kp_settings', {}));
 const saveSettings = () => store.set('kp_settings', settings);
 const saveProfile = () => store.set('kp_profile', profile);
 
@@ -216,6 +217,8 @@ function onMessage(m) {
       const d = m[1] || {};
       if (d.haptic) vibrate(d.haptic);
       if (d.cd != null) flash(d.cd > 0 ? String(d.cd) : 'GO!');
+      // Every race: centre the tilt during the countdown, while the phone is held straight on the grid.
+      if (d.cd === 2 && settings.raceCenter && settings.mode === 'tilt') captureCenter({ timeout: 1600, quiet: true });
       if (d.fin) flash(`Finished ${ordinal(d.fin)}!`, 3500);
       if (d.rec) setTimeout(() => flash(d.rec, 3500), 3600);
       if (d.it !== undefined) { setItem(d.it); itemEventAt = performance.now(); }
@@ -447,25 +450,38 @@ async function enableTilt() {
   }, 2000);
 }
 
-function calibrate() {
-  if (tilt.angle != null) { settings.center = tilt.angle; saveSettings(); vibrate(25); }
+// ---------- tilt centring ----------
+// "Straight ahead" is only taken once the phone has been held steady for half a second, and is the middle
+// of those readings, so a wobble or a phone that is still being turned is never taken as centre.
+let centerT = 0;
+function captureCenter({ timeout = 3000, quiet = false, onDone } = {}) {
+  clearTimeout(centerT);
+  if (settings.mode !== 'tilt') return;
+  const until = performance.now() + timeout;
+  (function attempt() {
+    if (settings.mode !== 'tilt') return;
+    const c = tilt.steady();
+    if (c != null) {
+      settings.center = c; saveSettings(); vibrate(25);
+      if (!quiet) flash('Tilt centred', 700);
+      onDone?.(true);
+      return;
+    }
+    if (performance.now() < until) { centerT = setTimeout(attempt, 100); return; }
+    // never steady: keep the old centre rather than guess
+    if (!quiet) flash('Hold still to centre', 900);
+    onDone?.(false);
+  })();
 }
+function calibrate() { captureCenter({ timeout: 2500 }); }
 
-// Auto-centre: when the phone ends up in landscape (after joining, or after turning it), take the way
-// it is being held as "straight ahead". Waits briefly so the sensor reading for the new orientation settles.
-let autoCenterT = 0;
+// Auto-centre when the phone ends up in landscape (after joining, or after turning it).
 function isLandscape() { return !matchMedia('(orientation: portrait)').matches; }
 function scheduleAutoCenter(delay = 700) {
-  clearTimeout(autoCenterT);
+  clearTimeout(centerT);
   if (!settings.autoCenter || settings.mode !== 'tilt' || !isLandscape()) return;
-  tilt.angle = null; // restart the smoothing so the old orientation's reading doesn't leak in
-  autoCenterT = setTimeout(function attempt(tries = 0) {
-    if (!isLandscape() || settings.mode !== 'tilt') return;
-    if (tilt.angle == null) { if (tries < 10) autoCenterT = setTimeout(() => attempt(tries + 1), 200); return; }
-    settings.center = tilt.angle;
-    saveSettings();
-    flash('Tilt centred', 700);
-  }, delay);
+  tilt.reset(); // the old orientation's readings don't count
+  centerT = setTimeout(() => { if (isLandscape()) captureCenter({ timeout: 4000 }); }, delay);
 }
 addEventListener('orientationchange', () => scheduleAutoCenter());
 screen.orientation?.addEventListener?.('change', () => scheduleAutoCenter());
@@ -535,7 +551,7 @@ addEventListener('resize', updateRotate);
 // ---------- settings sheet ----------
 $('gearBtn').addEventListener('click', () => {
   $('sens').value = settings.sens; $('dead').value = settings.dead;
-  $('auto').checked = settings.auto; $('vib').checked = settings.vib; $('autoCenter').checked = settings.autoCenter;
+  $('auto').checked = settings.auto; $('vib').checked = settings.vib; $('autoCenter').checked = settings.autoCenter; $('raceCenter').checked = settings.raceCenter;
   $('nameEdit').value = profile.name;
   $('colorNote2').textContent = '';
   buildColors($('colorsEdit'), sendProfile, $('colorNote2'));
@@ -561,6 +577,7 @@ $('sens').addEventListener('input', (e) => { settings.sens = +e.target.value; sa
 $('dead').addEventListener('input', (e) => { settings.dead = +e.target.value; saveSettings(); });
 $('auto').addEventListener('change', (e) => { settings.auto = e.target.checked; saveSettings(); updateButtons(); });
 $('vib').addEventListener('change', (e) => { settings.vib = e.target.checked; saveSettings(); });
+$('raceCenter').addEventListener('change', (e) => { settings.raceCenter = e.target.checked; saveSettings(); });
 $('autoCenter').addEventListener('change', (e) => { settings.autoCenter = e.target.checked; saveSettings(); if (e.target.checked) scheduleAutoCenter(200); });
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.mode === 'tilt') enableTilt(); else setMode('touch');

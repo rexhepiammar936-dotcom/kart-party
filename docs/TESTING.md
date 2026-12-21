@@ -264,3 +264,14 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Lobby on your projector | needs manual test by you |
 | Phone: no double-tap or pinch zoom (touch-action on every element, plus a guard for iPhones, which ignore user-scalable=no); name box still editable | tested (browser phone: touch settings checked, double taps leave zoom at 1, join and buttons still work) |
 | Double-tap zoom gone on a real iPhone and Android phone | needs manual test by you |
+
+## Tilt centring
+
+| Item | Status |
+|---|---|
+| Centre is only taken when the phone has been steady for 0.5 s (all readings within 4°), as the middle reading; never from a single reading | tested (unit test; browser phone with simulated sensor: steady angle taken exactly) |
+| Every race: tilt re-centres during the countdown (setting "Centre tilt at the start of every race", on by default) | tested (browser: steady phone through countdown → centred on it) |
+| A wobbling phone during the countdown keeps the old centre | tested (browser: ±14° noise → centre unchanged) |
+| Centre button uses the same steady check ("Hold still to centre" if it can't) | tested (browser) |
+| Readings either side of ±180° are smoothed and centred correctly; turning the phone clears old readings | tested (unit test) |
+| Tilt feel on real iPhone and Android phones | needs manual test by you |

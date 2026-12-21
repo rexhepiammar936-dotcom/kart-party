@@ -81,3 +81,21 @@ test('budget maths: default settings meet 10 hours even in the worst case', () =
 test('clampNet keeps admin settings in safe ranges', () => {
   assert.deepEqual(clampNet({ steerHz: 99, steerThreshold: 0, tvHz: 'x' }), { steerHz: 10, steerThreshold: 1, tvHz: 3 });
 });
+
+test('tilt centring: only when steady, middle reading, works across ±180', async () => {
+  const { steadyCenter, angleDiff, angleToSteer } = await import('../src/controller/tilt.js');
+  const at = (list) => list.map((a, i) => ({ t: 1000 + i * 50, a }));
+  // steady around 10°: centre is the middle reading
+  assert.equal(steadyCenter(at([9, 10, 11, 10, 10, 9.5, 10.5, 10, 10, 10]), 1450), 10);
+  // still turning (spread 20°): no centre
+  assert.equal(steadyCenter(at([0, 2, 4, 6, 8, 10, 12, 14, 16, 20]), 1450), null);
+  // too few readings: no centre
+  assert.equal(steadyCenter(at([10, 10]), 1050), null);
+  // steady around 180° (readings flip between 179 and -179): centre near ±180, not 0
+  const c = steadyCenter(at([179, -179, 179.5, -179.5, 180, -180, 179, -179]), 1350);
+  assert.ok(Math.abs(Math.abs(c) - 180) < 2, `got ${c}`);
+  // steering across the wrap: 5° right of a 178° centre is -177
+  assert.equal(angleDiff(178, -177), 5);
+  assert.ok(angleToSteer(-177, 178, 1, 0) > 0.1);
+  assert.equal(angleToSteer(179, 178, 1, 3), 0); // inside the dead zone
+});
