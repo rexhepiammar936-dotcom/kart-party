@@ -13,6 +13,12 @@ export function screenAngle() {
   return ((a % 360) + 360) % 360;
 }
 
+/** Which way is up on the phone, in its own coordinates (x to the right, y to the top in portrait). */
+export function deviceUp(beta, gamma) {
+  const b = beta * D2R, g = gamma * D2R;
+  return { x: -Math.cos(b) * Math.sin(g), y: Math.sin(b) };
+}
+
 /** Wheel angle in degrees (positive = turned right / clockwise). */
 export function wheelAngle(beta, gamma, scrAngle) {
   const b = beta * D2R, g = gamma * D2R, t = scrAngle * D2R;
@@ -59,9 +65,12 @@ export class Tilt {
     this.listening = false;
     this.samples = []; // recent raw readings, for steady centring
     this.lastScreen = null;
+    this.viewAngle = screenAngle; // the angle the controller is shown at (the page can turn it, see main.js)
+    this.onRaw = null;            // optional: (beta, gamma) for every reading
     this.onEvent = (e) => {
       if (e.beta == null || e.gamma == null) return;
-      const scr = screenAngle();
+      this.onRaw?.(e.beta, e.gamma);
+      const scr = this.viewAngle();
       if (scr !== this.lastScreen) { this.lastScreen = scr; this.reset(); } // phone turned: old readings don't count
       const a = wheelAngle(e.beta, e.gamma, scr);
       const now = performance.now();

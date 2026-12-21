@@ -15,7 +15,15 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
-.screen { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+:root { --sa-t: env(safe-area-inset-top); --sa-r: env(safe-area-inset-right); --sa-b: env(safe-area-inset-bottom); --sa-l: env(safe-area-inset-left); }
+.screen { position: fixed; inset: 0; padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+/* Always sideways: the whole page is turned a quarter while the phone shows portrait (see main.js).
+   A transformed body becomes the box that the fixed screens fill, so everything turns together. */
+html.turned body { position: fixed; top: 0; left: 0; width: var(--vh, 100vh); height: var(--vw, 100vw); transform-origin: 0 0; }
+html.turn90 body { transform: translate(var(--vw, 100vw), 0) rotate(90deg);
+  --sa-t: env(safe-area-inset-right); --sa-r: env(safe-area-inset-bottom); --sa-b: env(safe-area-inset-left); --sa-l: env(safe-area-inset-top); }
+html.turn270 body { transform: translate(0, var(--vh, 100vh)) rotate(-90deg);
+  --sa-t: env(safe-area-inset-left); --sa-r: env(safe-area-inset-top); --sa-b: env(safe-area-inset-right); --sa-l: env(safe-area-inset-bottom); }
 .center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 22px 20px; overflow-y: auto; }
 .logo { margin: 0; font-size: 36px; line-height: 1; font-weight: 900; font-style: italic; font-stretch: 125%; color: var(--paint); }
 .msg { font-size: 19px; font-weight: 600; max-width: 24em; margin: 0; }
@@ -143,3 +151,5 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--amber); out
 
 
 @media (prefers-reduced-motion: reduce) { .rotate div, .pbtn.item.ready, .pbtn.item.rolling .item-icon { animation: none; } }
+.home-tip { background: var(--tarmac); border-radius: 6px; padding: 8px 12px; color: var(--paint); }
+.home-tip b { color: var(--amber); }

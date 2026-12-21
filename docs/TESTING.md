@@ -275,3 +275,14 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Centre button uses the same steady check ("Hold still to centre" if it can't) | tested (browser) |
 | Readings either side of ±180° are smoothed and centred correctly; turning the phone clears old readings | tested (unit test) |
 | Tilt feel on real iPhone and Android phones | needs manual test by you |
+
+## Phone always sideways, Home Screen app
+
+| Item | Status |
+|---|---|
+| When the phone shows portrait while the controller is up (iPhone rotation lock, or turned too far while steering), the controller is turned to stay sideways; safe areas follow the turn | tested (browser phone in portrait: page turned, screenshot) |
+| Tilt steering gives exactly the same result turned or in real landscape | tested (browser: same lean → wheel 34.4° both ways) |
+| Touch steering works while turned (left/right follow the turned layout) | tested (code check of the maths; browser layout check) |
+| Holding the phone the other way round flips the turned layout | needs manual test by you (needs a real motion sensor) |
+| Home Screen app: manifest (full screen, landscape), icon, iPhone meta tags; tip on the join screen in iPhone Safari | tested (files served by the Worker; tip logic code check) |
+| Add to Home Screen on a real iPhone opens full screen | needs manual test by you |

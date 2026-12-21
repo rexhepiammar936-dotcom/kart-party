@@ -57,3 +57,7 @@ Towers (podium base, floors, crowns, spire), skybridge and street props (kiosk, 
 ## Lobby font
 
 - **Saira** by Omnibus-Type, SIL Open Font License 1.1, bundled from the `@fontsource-variable/saira` npm package (checked 2026-12-10).
+
+## Phone app icon
+
+- `public/icons/*.png`: drawn for this project (checkered line and grid box), no outside artwork.

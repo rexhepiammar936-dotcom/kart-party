@@ -4,11 +4,15 @@ import '@fontsource-variable/saira/standard-italic.css';
 import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST , CAR_TYPES, cleanCar } from '../shared/config.js';
 import { InputSender } from '../shared/input-sender.js';
 import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '../shared/net-util.js';
-import { Tilt, angleToSteer } from './tilt.js';
+import { Tilt, angleToSteer, screenAngle, deviceUp } from './tilt.js';
 import { ITEM_DEFS, ROLL_IDS } from '../game/items.js';
 import { KART } from '../game/tuning.js';
 
 const $ = (id) => document.getElementById(id);
+// Always sideways (see updateRotate): declared first because show() uses it from the start.
+let turn = 0;                 // 0, 90 or 270: how far we turn the page
+let lastLandscape = 90;       // the last real landscape angle, or which side gravity says is up
+let sideVotes = 0;
 const show = (id) => { for (const s of ['scrMsg', 'scrJoin', 'scrPad']) $(s).hidden = s !== id; updateRotate(); };
 
 // ---------- persistent state ----------
@@ -415,8 +419,12 @@ area.addEventListener('pointerup', touchEnd);
 area.addEventListener('pointercancel', touchEnd);
 function touchMove(e) {
   // Touch left/right of centre to steer; drag for finer control. Full lock at 35% of the width from centre.
+  // When the controller is turned (see "Always sideways"), the area's left-right runs along the screen's height.
   const r = area.getBoundingClientRect();
-  const x = (e.clientX - (r.left + r.width / 2)) / (r.width * 0.35);
+  let x;
+  if (turn === 90) x = (e.clientY - (r.top + r.height / 2)) / (r.height * 0.35);
+  else if (turn === 270) x = ((r.top + r.height / 2) - e.clientY) / (r.height * 0.35);
+  else x = (e.clientX - (r.left + r.width / 2)) / (r.width * 0.35);
   touchSteer = Math.max(-1, Math.min(1, x));
 }
 
@@ -541,12 +549,39 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// ---------- always sideways ----------
+// iPhones can't lock the screen to landscape (Android can, in full screen). When the phone shows the page
+// in portrait while the controller is up (rotation lock on, or turned too far while steering), we turn the
+// controller ourselves so it stays sideways, the right way up. Tilt steering uses the turned angle too.
+function wantTurn() { return matchMedia('(orientation: portrait)').matches && !$('scrPad').hidden; }
 function updateRotate() {
-  const portrait = matchMedia('(orientation: portrait)').matches;
-  $('rotate').hidden = !(portrait && !$('scrPad').hidden);
+  const scr = screenAngle();
+  if (scr === 90 || scr === 270) lastLandscape = scr;
+  const t = wantTurn() ? lastLandscape : 0;
+  if (t !== turn) {
+    turn = t;
+    document.documentElement.classList.toggle('turned', turn !== 0);
+    document.documentElement.classList.toggle('turn90', turn === 90);
+    document.documentElement.classList.toggle('turn270', turn === 270);
+  }
+  document.documentElement.style.setProperty('--vw', `${innerWidth}px`);
+  document.documentElement.style.setProperty('--vh', `${innerHeight}px`);
+  $('rotate').hidden = true;
 }
+tilt.viewAngle = () => (screenAngle() + turn) % 360;
+// While turned, if the phone is clearly held the other way round (flipped), turn the other way.
+tilt.onRaw = (beta, gamma) => {
+  if (!turn) return;
+  const up = deviceUp(beta, gamma);
+  const side = up.x > 0.75 ? 90 : up.x < -0.75 ? 270 : 0;
+  if (side && side !== lastLandscape) {
+    if (++sideVotes > 12) { sideVotes = 0; lastLandscape = side; updateRotate(); tilt.reset(); }
+  } else sideVotes = 0;
+};
 matchMedia('(orientation: portrait)').addEventListener?.('change', updateRotate);
 addEventListener('resize', updateRotate);
+screen.orientation?.addEventListener?.('change', updateRotate);
+updateRotate();
 
 // ---------- settings sheet ----------
 $('gearBtn').addEventListener('click', () => {
@@ -595,6 +630,8 @@ if (!code) {
   $('nameInput').value = profile.name;
   buildColors($('colors'), null, $('colorNote'));
   buildCars($('cars'));
+  // iPhone Safari can't go full screen; a Home Screen app can. Show how, unless we're already in one.
+  $('homeTip').hidden = !(IS_IOS && !navigator.standalone && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
   show('scrJoin');
   // Ask the room which colours are taken while this screen is open (one small request every 4 s).
   const checkRoom = async () => {
