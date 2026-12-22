@@ -50,7 +50,7 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 
 | Message | Meaning |
 |---|---|
-| `["i", seq, steer, buttons, rtt?]` | Input. `steer` is an integer −32…32 (64 levels). `buttons` bitmask: 1 accelerate, 2 brake, 4 drift, 8 item, 16 pause. `rtt` (ms) is attached to every ~10th message. The room clamps the steering, drops unknown bits, and drops the item bit unless a race is running. |
+| `["i", seq, steer, buttons, rtt?]` | Input. `steer` is an integer −32…32 (64 levels). `buttons` bitmask: 1 accelerate, 2 brake, 4 drift, 8 item (16 was pause; phones can no longer pause, the TV ignores it). `rtt` (ms) is attached to every ~10th message. The room clamps the steering, drops unknown bits, and drops the item bit unless a race is running. |
 | `["p", name, colour]` | Change name/colour. |
 | `ping` (plain text) | Heartbeat when nothing was sent for 2 s. Answered with `pong` by the runtime's auto-response, without waking the room. |
 

@@ -22,7 +22,7 @@ export const DEFAULT_NET = {
 };
 
 export const SAFE_RANGES = {
-  steerHz: [2, 10],
+  steerHz: [0.5, 50],   // any value in between, decimals allowed; the phone checks its controls 50x a second
   steerThreshold: [1, 8],
   tvHz: [1, 5],
 };
@@ -71,7 +71,8 @@ export function clampNet(input) {
     const [lo, hi] = SAFE_RANGES[k];
     let v = Number(input?.[k]);
     if (!Number.isFinite(v)) v = DEFAULT_NET[k];
-    out[k] = Math.min(hi, Math.max(lo, Math.round(v)));
+    v = k === 'steerHz' ? Math.round(v * 10) / 10 : Math.round(v); // steering rate keeps one decimal
+    out[k] = Math.min(hi, Math.max(lo, v));
   }
   return out;
 }

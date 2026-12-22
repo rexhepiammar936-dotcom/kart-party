@@ -79,7 +79,7 @@ test('budget maths: default settings meet 10 hours even in the worst case', () =
 });
 
 test('clampNet keeps admin settings in safe ranges', () => {
-  assert.deepEqual(clampNet({ steerHz: 99, steerThreshold: 0, tvHz: 'x' }), { steerHz: 10, steerThreshold: 1, tvHz: 3 });
+  assert.deepEqual(clampNet({ steerHz: 99, steerThreshold: 0, tvHz: 'x' }), { steerHz: 50, steerThreshold: 1, tvHz: 3 });
 });
 
 test('tilt centring: only when steady, middle reading, works across ±180', async () => {
@@ -98,4 +98,19 @@ test('tilt centring: only when steady, middle reading, works across ±180', asyn
   assert.equal(angleDiff(178, -177), 5);
   assert.ok(angleToSteer(-177, 178, 1, 0) > 0.1);
   assert.equal(angleToSteer(179, 178, 1, 3), 0); // inside the dead zone
+});
+
+test('clampNet: steering Hz takes any number from 0.5 to 50, with one decimal', () => {
+  assert.equal(clampNet({ steerHz: 17 }).steerHz, 17);
+  assert.equal(clampNet({ steerHz: 7.25 }).steerHz, 7.3);
+  assert.equal(clampNet({ steerHz: 0.1 }).steerHz, 0.5);
+  assert.equal(clampNet({ steerHz: 500 }).steerHz, 50);
+});
+
+test('InputSender: steering keeps to an odd rate like 23.5 Hz on average (ticks every 20 ms)', () => {
+  const clk = fakeClock(); const out = [];
+  const s = new InputSender({ net: { steerHz: 23.5, steerThreshold: 1, tvHz: 3 }, send: (m) => out.push(m), now: clk.now });
+  for (let i = 0; i < 500; i++) { s.setSteer(i % 2 ? 0.9 : -0.9); s.tick(); clk.advance(20); } // 10 s of hard wiggling
+  const perSec = out.filter((m) => m !== 'ping').length / 10;
+  assert.ok(Math.abs(perSec - 23.5) < 1.2, `got ${perSec} per second`);
 });

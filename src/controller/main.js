@@ -287,7 +287,6 @@ function updateButtons() {
     if (pressed) vibrate(12);
   }
   document.querySelectorAll('.pbtn').forEach((el) => el.classList.toggle('active', [...held.values()].includes(el.dataset.btn)));
-  $('pauseBtn').classList.toggle('active', [...held.values()].includes('PAUSE'));
   updateDriftPrediction(mask);
 }
 
@@ -391,7 +390,6 @@ function bindButton(el, name, allow) {
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 document.querySelectorAll('.pbtn:not(.item)').forEach((el) => bindButton(el, el.dataset.btn));
-bindButton($('pauseBtn'), 'PAUSE');
 bindButton($('itemBtn'), 'ITEM', () => {
   // Only an item in hand can be used; otherwise the button is disabled (sends nothing).
   if (!itemNow || itemNow === '?') { vibrate(8); return false; }

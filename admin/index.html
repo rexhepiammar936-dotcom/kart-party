@@ -56,7 +56,8 @@
     <h2>Network settings</h2>
     <p class="muted">New rooms use these values; running rooms keep theirs.</p>
     <form id="settingsForm" class="settings">
-      <label>Steering Hz (max per phone) <input type="number" name="steerHz" required /></label>
+      <label>Steering Hz (max per phone) <input type="number" name="steerHz" step="0.1" required /></label>
+      <p class="muted">Steering Hz: any number from 0.5 to 50 (decimals allowed). Phones check their controls 50 times a second, so above 50 changes nothing. Higher numbers feel smoother but use up the free daily budget faster (see the hours below).</p>
       <label>Steering change threshold (of 64 steps) <input type="number" name="steerThreshold" required /></label>
       <label>TV broadcast Hz <input type="number" name="tvHz" required /></label>
       <div id="proj" class="muted"></div>

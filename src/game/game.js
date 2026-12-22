@@ -717,7 +717,7 @@ export class Game {
 
   phoneButtons({ slot, buttons, changed }) {
     const pressed = changed & buttons;
-    if (pressed & BTN.PAUSE && this.race.state !== 'finished') this.togglePause(this.room.players[slot]?.name);
+    // Players can't pause: only the host can (P on the TV keyboard). A pause bit from a phone is ignored.
     if (this.results && performance.now() - this.results.at > 2500) {
       if (pressed & BTN.DRIFT) this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
       else if (pressed & BTN.BRAKE) this.exit();

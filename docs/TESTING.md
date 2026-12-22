@@ -292,3 +292,11 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Phone top bar: 🏆 button opens Results and records in a new tab (the controller tab stays open) | tested (browser phone: link and size checked at 844×390 and 667×375) |
 | Phone settings: scroll inside the sheet on short screens (Safari with its bars, turned portrait); title and Done stay at the top; tapping outside closes | tested (browser phone at 740×300 and 390×700: scrolls to Leave room, top Done closes) |
 | Settings scrolling on a real iPhone in Safari (not full screen) | needs manual test by you |
+
+## No pausing from phones; any steering rate
+
+| Item | Status |
+|---|---|
+| Phones can't pause: the phone has no pause button and the TV ignores a pause from a phone; the host still pauses with `P` on the TV | tested (browser: no button on the phone, P on the TV pauses) |
+| Admin "Steering Hz": any number from 0.5 to 50, one decimal (was 2–10 whole numbers); hours/day estimate updates | tested (unit test; browser: saved 23.5) |
+| Phones keep to the exact rate on average, e.g. 23.5 Hz really sends ~23.5 messages/s (was rounded to 16.7 by the 20 ms tick) | tested (unit test; browser phone measured 23.3/s) |

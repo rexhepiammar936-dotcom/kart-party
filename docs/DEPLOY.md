@@ -107,7 +107,7 @@ Network rates live in `src/shared/config.js` (`DEFAULT_NET`) and can be changed 
 
 | Setting | Default | Safe range | Meaning |
 |---|---|---|---|
-| `steerHz` | 10 | 2–10 | Max steering messages per second per phone; also the phone's overall message cap |
+| `steerHz` | 10 | 0.5–50 (any number, one decimal) | Max steering messages per second per phone; also the phone's overall message cap |
 | `steerThreshold` | 2 | 1–8 | Steering must move this many of 64 steps before it's sent again |
 | `tvHz` | 3 | 1–5 | TV → phones broadcast rate while racing |
 

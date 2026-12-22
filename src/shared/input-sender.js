@@ -32,6 +32,7 @@ export class InputSender {
     this.tokens = NET_CONST.bucketBurst;
     this.lastRefill = now();
     this.lastSteerSend = -1e9;
+    this.nextSteerAt = -1e9;
     this.lastAnySend = now();
     this.sentAt = new Map();    // seq -> send time (for RTT)
     this.rtt = 0;
@@ -82,7 +83,11 @@ export class InputSender {
     const diff = Math.abs(this.steer - this.sentSteer);
     const important = this.steer !== this.sentSteer && (this.steer === 0 || Math.abs(this.steer) === HALF);
     if ((diff >= this.net.steerThreshold || important) &&
-        t - this.lastSteerSend >= 1000 / this.net.steerHz && this.tokens >= 1) {
+        t >= this.nextSteerAt && this.tokens >= 1) {
+      // Keep to the exact rate on average even though ticks come every 20 ms (e.g. 23.5 Hz, not 16.7):
+      // the next slot follows the previous one, unless we were idle (then it starts from now, no burst).
+      const gap = 1000 / this.net.steerHz;
+      this.nextSteerAt = t - this.nextSteerAt > gap ? t + gap : this.nextSteerAt + gap;
       this.lastSteerSend = t;
       this.emit('steer');
       return;
