@@ -718,7 +718,7 @@ export class Game {
   phoneButtons({ slot, buttons, changed }) {
     const pressed = changed & buttons;
     // Players can't pause: only the host can (P on the TV keyboard). A pause bit from a phone is ignored.
-    if (this.results && performance.now() - this.results.at > 2500) {
+    if (this.results && !this.resultsLocked()) {
       if (pressed & BTN.DRIFT) this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
       else if (pressed & BTN.BRAKE) this.exit();
     }
@@ -741,6 +741,7 @@ export class Game {
       this.toast(`Render scale ${Math.round(this.opts.renderScale * 100)} %`, 1500);
     }
     if (this.results) {
+      if (this.resultsLocked()) return; // the podium stays for RACE.podiumHold seconds, whatever is pressed
       if (e.key === 'Enter') this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
       if (e.key === 'Escape') this.exit();
     } else if (e.key === 'Escape' && confirm('Leave the race and go back to the lobby?')) this.exit();
@@ -762,6 +763,7 @@ export class Game {
     this.center.querySelector('[data-a=lobby]').onclick = () => this.exit();
     this.results = { at: performance.now() };
     this.hud.classList.add('dim');
+    this.holdResults();
     this.saveResults();
   }
 
@@ -898,10 +900,36 @@ export class Game {
     this.center.querySelector('[data-a=lobby]').onclick = () => this.exit();
     this.results = { at: performance.now() };
     this.hud.classList.add('dim');
+    this.holdResults();
     this.saveResults(last ? { id: gp.cup, points: gp.points, tracks: gp.tracks } : null);
   }
 
+  /** True while the podium must stay up (the first RACE.podiumHold seconds of the results). */
+  resultsLocked() { return !!this.results && performance.now() - this.results.at < RACE.podiumHold * 1000; }
+
+  /** Results buttons are disabled with a countdown until the podium has been up for RACE.podiumHold seconds. */
+  holdResults() {
+    const btns = [...this.center.querySelectorAll('.res-btns .btn')];
+    const hint = this.center.querySelector('.res-hint');
+    const hintText = hint?.textContent || '';
+    const tick = () => {
+      if (!this.results || !this.running) return;
+      const left = Math.ceil(RACE.podiumHold - (performance.now() - this.results.at) / 1000);
+      if (left > 0) {
+        btns.forEach((b) => { b.disabled = true; });
+        if (hint) hint.textContent = `Celebrate! You can go on in ${left} s`;
+        this.holdT = setTimeout(tick, 250);
+      } else {
+        btns.forEach((b) => { b.disabled = false; });
+        if (hint) hint.textContent = hintText;
+      }
+    };
+    clearTimeout(this.holdT);
+    tick();
+  }
+
   nextCupRace(again = false) {
+    if (this.resultsLocked()) return;
     const gp = this.gp;
     // The grid follows the last finishing order, also when the cup starts again.
     const next = again ? { ...gp, index: 0, points: [0, 0, 0, 0] } : { ...gp, index: gp.index + 1, points: [...gp.points] };
@@ -911,18 +939,21 @@ export class Game {
   }
 
   rematch() {
+    if (this.resultsLocked()) return;
     if (!this.room.anyPhoneConnected()) return this.exit();
     this.center.innerHTML = '';
     this.start();
   }
 
   exit() {
+    if (this.resultsLocked()) return; // the podium stays up for RACE.podiumHold seconds, no matter what
     this.destroy();
     this.room.setState('lobby');
     this.onExit?.();
   }
 
   destroy() {
+    clearTimeout(this.holdT);
     this.atmo?.dispose();
     this.podium?.dispose();
     sfx.stopEngines();

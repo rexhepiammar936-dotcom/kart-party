@@ -235,14 +235,18 @@ function onMessage(m) {
 }
 
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+let resultsSince = 0; // when this phone first saw the results (the podium stays up 20 s, see RACE.podiumHold)
 function setRaceInfo(state, me) {
   const el = $('raceInfo');
+  if (state !== 'results') resultsSince = 0;
+  else if (!resultsSince) resultsSince = performance.now();
   if (state === 'racing' && me && me[6]) {
     el.innerHTML = `<b>${ordinal(me[3])}</b> · Lap <b>${me[4]}/${me[6]}</b>`;
   } else if (state === 'racing') {
     el.textContent = 'Racing';
   } else if (state === 'results') {
-    el.innerHTML = `${me?.[3] ? `<b>${ordinal(me[3])}</b> · ` : ''}Results on the TV. DRIFT = rematch, BRAKE = lobby`;
+    const left = Math.ceil(20 - (performance.now() - resultsSince) / 1000);
+    el.innerHTML = `${me?.[3] ? `<b>${ordinal(me[3])}</b> · ` : ''}${left > 0 ? `Podium time! Next in ${left} s` : 'Results on the TV. DRIFT = rematch, BRAKE = lobby'}`;
   } else {
     el.textContent = 'Waiting for the host';
   }

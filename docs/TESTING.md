@@ -300,3 +300,4 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Phones can't pause: the phone has no pause button and the TV ignores a pause from a phone; the host still pauses with `P` on the TV | tested (browser: no button on the phone, P on the TV pauses) |
 | Admin "Steering Hz": any number from 0.5 to 50, one decimal (was 2–10 whole numbers); hours/day estimate updates | tested (unit test; browser: saved 23.5) |
 | Phones keep to the exact rate on average, e.g. 23.5 Hz really sends ~23.5 messages/s (was rounded to 16.7 by the 20 ms tick) | tested (unit test; browser phone measured 23.3/s) |
+| Podium and results stay up 20 s no matter what (RACE.podiumHold): TV buttons disabled with a countdown, Enter/Esc, phone DRIFT/BRAKE, rematch/next/lobby all ignored until then; phones show "Podium time! Next in N s" | tested (browser: every way of leaving tried at 2 s, still on the podium; buttons came back at 20 s and Enter started the rematch) |

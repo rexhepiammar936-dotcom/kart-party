@@ -81,6 +81,7 @@ export const RACE = {
   catchUpFull: 250,       // ...full help this far behind (on top of the gap)
   catchUpMax: 0.08,       // ...which is +8 % top speed
   finishGrace: 20,        // the race ends this long after the first kart finishes (or when all humans are done)
+  podiumHold: 20,         // seconds the podium and results stay up before anyone can move on (no skipping)
   checkpoints: 8,
 };
 
