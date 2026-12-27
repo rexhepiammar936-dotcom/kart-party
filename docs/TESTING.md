@@ -301,3 +301,28 @@ Unit tests in `test/items.test.js` and `test/physics.test.js`; browser tests use
 | Admin "Steering Hz": any number from 0.5 to 50, one decimal (was 2–10 whole numbers); hours/day estimate updates | tested (unit test; browser: saved 23.5) |
 | Phones keep to the exact rate on average, e.g. 23.5 Hz really sends ~23.5 messages/s (was rounded to 16.7 by the 20 ms tick) | tested (unit test; browser phone measured 23.3/s) |
 | Podium and results stay up 20 s no matter what (RACE.podiumHold): TV buttons disabled with a countdown, Enter/Esc, phone DRIFT/BRAKE, rematch/next/lobby all ignored until then; phones show "Podium time! Next in N s" | tested (browser: every way of leaving tried at 2 s, still on the podium; buttons came back at 20 s and Enter started the rematch) |
+
+## Gameplay, graphics and performance upgrade
+
+Drawing work for one frame with 4 players at 1920×1080, measured in headless Chrome:
+
+| Track | Draw calls before → after | Triangles before → after |
+|---|---|---|
+| Meadow, day | 619 → 309 | 1.41 M → 0.60 M |
+| City, day | 1130 → 532 | 3.84 M → 2.20 M |
+| Woods, day | 627 → 327 | 1.52 M → 0.68 M |
+| Snow, day | 684 → 390 | 1.62 M → 0.69 M |
+| City, night | 1393 → 632 | 3.83 M → 2.17 M |
+
+| Item | Status |
+|---|---|
+| Frames per second on the TV computer | **needs manual test by you** (the test machine has no graphics card, so its frame rate says nothing) |
+| JavaScript time per frame, City night, 4 players, same script before and after | tested (12.1 → 7.3 ms on the slow test machine; City day about the same, 10.3 → 9.2 ms, within noise) |
+| Rematches no longer leak (was +4 geometries each) | tested (6 rematches on 5 tracks: count stays the same) |
+| Three-race cup with one real phone page and three simulated phones: loading screen, races, podium hold, next race, back to lobby, start again; one WebGL context throughout; no console errors | tested (browser; races fast-forwarded) |
+| All 8 tracks, day/sunset/night/rain, 1–4 players | tested visually (screenshots, not every combination) |
+| Turbo ×3: three taps, phone button follows each one | tested (browser phone; before, the button went dead after the first tap until the next broadcast) |
+| Quick ITEM taps between two frames are not lost | tested (browser phone on a very slow TV page) |
+| Drift side switch without releasing DRIFT, sooner with full lock, charge kept, boost on release | tested (unit tests; browser phone and TV) |
+| Auto graphics lowers and raises the resolution | tested (simulated frame rates) |
+| Look, feel, vibration, camera shake, sound level | **needs manual test by you** |

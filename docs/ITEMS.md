@@ -51,7 +51,7 @@ Boxes respawn 3 s after being taken. If several cars reach a box in the same phy
   * explosions come from a fixed pool
   * shield bubbles and magnet rings are attached to each car
 * **`src/game/particles.js`**: all sparks, flames, smoke and trails go through four particle systems, each a fixed-size ring buffer with one draw call. The skid marks are a ring buffer of quads, also one draw call.
-* **`src/game/audio.js`** (**switched off for now**: `SOUND_ENABLED = false`; the lobby's Sound option is hidden): the sound effects are synthesised with the Web Audio API, so there are no audio files and nothing to license. A sound can't restart within 50–120 ms, at most 14 play at once, and a compressor keeps the volume in check. CPU cars play at about half volume.
+* **`src/game/audio.js`** (switch it off with the lobby's Sound option or `M`): the sound effects are synthesised with the Web Audio API, so there are no audio files and nothing to license. A sound can't restart within 50–120 ms, at most 14 play at once, and a compressor keeps the volume in check. CPU cars play at about half volume.
 
 Collision with items is plain distance checks against each car's two body circles (the same ones used for car-to-car hits). Collisions never come from model geometry.
 
@@ -117,6 +117,9 @@ Effects:
 * Drift sparks come mostly from the outside rear wheel and spray toward the outside of the drift. They swing across smoothly during a switch, and their colour still shows the charge (white, blue, orange, purple).
 * While drifting, sliding or spinning, cars leave skid marks and tyre smoke.
 
+
+`driftSwitchSteer` is how far you must steer the other way, `driftSwitchHold` for how long, `driftSwitchQuick` how much sooner full lock switches, `driftSwitchRate` how fast the car swings across, and `driftSwitchCooldown` the shortest time between switches. The phone counts the charge with the same formula, so its bar and buzz come at once; the TV's broadcast corrects it.
+
 ## Adding an item
 
 1. Add an entry to `ITEM_DEFS` in `src/game/items.js`: `id`, `name`, `icon`, `desc`, `duration`, `kind`, `sync`, `cleanup`, and `use(sys, kart, opts)`. A projectile or trap can use `sys.add({type, x, y, z, ...})` and get a `stepXxx` case in `updateObjects`.
@@ -131,3 +134,9 @@ The phone and HUD pick up the new icon and name automatically.
 ## Assets
 
 None were added. Item boxes, coins, banana, oil, rocket, bomb, shield, magnet ring and explosions are built from Three.js shapes in code. Sounds are synthesised in code. The item icons are the phone's or computer's own emoji font, so they look slightly different on each device. No Nintendo artwork, names, characters or sounds are used: the item mechanics are generic, and the icons are standard emoji.
+
+## What the effects look like
+
+All shapes are made in code and drawn from pools (`item-visuals.js`): glass boxes with a "?" that always faces you, a burst when taken and a ring of sparks when they come back; an open banana peel; a spinning rocket with exhaust; a bomb that swells, blinks and shows its blast radius just before it goes off; a snowball with a snow trail and an ice block around a frozen car; a hexagon shield that bursts when it takes a hit; a horseshoe magnet over the car. A player with a rocket on their tail sees `ROCKET!` in their view. None of this changes the rules or the odds.
+
+ITEM taps are kept until the game has read them, so a very quick tap between two frames still counts.

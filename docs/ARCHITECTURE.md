@@ -104,3 +104,12 @@ If a WebSocket can't be opened, the client calls `/api/health`, which pings the 
 
 * **Cups:** each Grand Prix race is its own `Game`, and the cup state (which race, points) passes from one to the next. The last race's `res` message also carries `{cup: {id, points}}`. The room accepts it only if the races it saved since the lobby end with exactly that cup's tracks, and the points add up to 25 per race (`checkCup` in `src/shared/results.js`).
 * **Ghosts:** the race records each human's laps (x, z and heading every 0.1 s, as integers, in `RaceLogic`). The fastest lap of the race goes with `res` as `ghost`. The room replays it against the real track (`src/shared/ghost.js`): every point must be on the track, it can't move faster than a car can, it must cover one lap of distance, and its length must match the lap time. Stats keeps one ghost per track, the fastest, and serves it at `/api/ghost?track=` (cached for 60 s).
+
+## Graphics (TV)
+
+* `static-batch.js` bakes everything that never moves into a few meshes per 90 m map cell, so cells outside a view are skipped. `track-mesh.js` fills it; `scenery.js` has the plants, crowds, flags, arches and textures per track theme.
+* `sky.js` draws the sky, clouds, stars and each track's horizon, and the reflections used by paint and glass.
+* The sun's shadows are drawn once when a race loads (nothing in them moves). Cars have a soft shadow underneath.
+* One WebGL renderer is kept for the whole page; a race frees its own geometry, materials and textures when it ends.
+* Physics runs at a fixed 120 steps/s. Cars and projectiles are drawn between the last two steps, so movement stays even at any frame rate.
+* Graphics option (lobby and admin): **Auto** lowers the resolution (down to 55 %) while the TV computer is under about 53 frames/s and raises it again when it is smooth. **High** never lowers it. **Low** uses 70 % resolution without shadows or edge smoothing. Values are in `QUALITY` in `tuning.js`; camera values in `CAMERA`.

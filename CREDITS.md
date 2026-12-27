@@ -22,7 +22,7 @@ No Nintendo names, characters, tracks, sounds or logos are used.
 
 | Asset | Source | License | Where |
 |---|---|---|---|
-| Racing Kit 2.0 by Kenney (112 GLB models: road pieces, barriers, race cars, props); now only the trees and light posts are used | https://kenney.nl/assets/racing-kit | CC0 1.0 (public domain), see `public/models/racing-kit/License.txt` | `public/models/racing-kit/` |
+| Racing Kit 2.0 by Kenney (112 GLB models: road pieces, barriers, race cars, props); now only the light posts are used; plants, rocks, crowds, flags and arches are made in code | https://kenney.nl/assets/racing-kit | CC0 1.0 (public domain), see `public/models/racing-kit/License.txt` | `public/models/racing-kit/` |
 | From the pack "Formula Race Cars and Grand Prix Circuit" by 3D Assets (assets marked "made with AI tools" on their pages): **1990s high-nose racer** (the players' car, body recoloured per player in code); **track pieces** straight-10m, straight-20m, start-finish-straight, corner-90, corner-45, hairpin-180 (corners mirrored for right turns, a few 10 m straights stretched to make circuits close); **props** grandstand-straight, pit-garage-bay, start-light-gantry, tyre-wall-straight, marshal-hut, media-tower, hospitality-tent, distance-board, timing-screen, broadcast-camera-crane, paddock-motorhome, podium, energy-barrier | https://3dassets.dev/packs/grand-prix-circuit-and-open-wheel (car: https://3dassets.dev/assets/grand-prix-circuit-and-open-wheel-high-nose-racer-bbddbadd) | CC0 1.0 Universal (stated on the pack and asset pages, checked 2026-12-10) | `public/models/gp/` |
 
 The phone controller and the TV lobby use only CSS and SVG written for this project.
