@@ -204,11 +204,12 @@ function handleError(err) {
     room_not_found: 'Room not found, check the code on the TV.',
     room_full: 'This room is full (4 players). Wait for the next game or ask someone to leave.',
     closed: 'The TV closed this room. Scan the new QR code on the TV to join again.',
+    room_locked: 'The host has locked this room, so nobody new can join right now.',
     kicked: 'You were removed from this room by the admin. Press Join to play again.',
   };
   if (texts[err]) {
     raceState = '';
-    showMessage(texts[err], { codeForm: err !== 'room_full', retry: err === 'room_full' });
+    showMessage(texts[err], { codeForm: err !== 'room_full' && err !== 'room_locked', retry: err === 'room_full' || err === 'room_locked' });
     return true;
   }
   return false; // e.g. 'replaced' — just reconnect
@@ -231,6 +232,7 @@ function onMessage(m) {
       if (!joined) { joined = true; show('scrPad'); }
       break;
     }
+    case 'net': net = m[1]; sender.setNet(net); break; // changed on the admin page
     case 'tv': $('tvBanner').hidden = !!m[1]; break;
     case 'cols': setTaken(m[1].map((x, i) => (x && i !== mySlot ? x : null)).filter(Boolean)); break;
     case 'prof': profile.name = m[1]; profile.color = m[2]; if (m[3]) profile.car = m[3]; if (m[4]) profile.kart = m[4]; applyIdentity(); break;
@@ -810,9 +812,10 @@ if (!code) {
     if ($('scrJoin').hidden || joined) return;
     try {
       const r = await (await fetch(`/api/room?code=${code}&uuid=${encodeURIComponent(myUuid)}`, { cache: 'no-store' })).json();
-      $('roomNote').hidden = r.ok && !r.full;
+      $('roomNote').hidden = r.ok && !r.full && !r.locked;
       if (!r.ok && !r.error) $('roomNote').textContent = `Room ${code} isn't open. Check the code on the TV.`;
       else if (r.full) $('roomNote').textContent = 'This room is full (4 players).';
+      else if (r.locked) $('roomNote').textContent = 'The host has locked this room, so nobody new can join right now.';
       if (r.ok) setTaken(r.taken || []);
     } catch { /* offline: the Join button reports problems */ }
     setTimeout(checkRoom, 4000);

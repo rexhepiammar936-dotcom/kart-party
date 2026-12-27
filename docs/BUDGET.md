@@ -48,7 +48,7 @@ Counted as Durable Object requests per hour of racing (`OVERHEAD_REQUESTS_PER_HO
 |---|---|
 | Room → Stats summary, once a minute | 60 |
 | Connects, reconnects, alarms (generous) | 10 |
-| Admin page open the whole time, refresh every 30 s (counted twice as margin, e.g. two tabs) | 240 |
+| Admin page open on a room the whole time: the list of rooms every 30 s (1 request plus 1 per open room); the room itself is live over one WebSocket that only listens, which is free | 240 |
 | **Total** | **310** |
 
 The admin page only refreshes while its tab is visible. Rooms never make one stats call per game message: they count in memory and send one summary per minute, on state changes (start/finish), and when they close.

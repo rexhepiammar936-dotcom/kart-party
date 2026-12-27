@@ -1,6 +1,7 @@
 // Stats Durable Object (SQLite-backed). One global instance.
 // Rooms send it one summary per minute and when they close; it never receives per-game-message calls.
 import { DurableObject } from 'cloudflare:workers';
+import { cleanGameOpts } from '../src/shared/game-opts.js';
 import { DEFAULT_NET, clampNet, FREE_PLAN, projectedHours, worstCaseRate } from '../src/shared/config.js';
 
 const KEEP_DAYS = 30;
@@ -73,6 +74,24 @@ export class Stats extends DurableObject {
     this.bump();
     const row = this.sql.exec("SELECT v FROM settings WHERE k = 'net'").toArray()[0];
     return row ? clampNet(JSON.parse(row.v)) : { ...DEFAULT_NET };
+  }
+
+  /** What a new room starts with: connection settings, and race settings if the admin chose some. */
+  newRoomSettings() {
+    const net = this.getSettings(), d = this.roomDefaults();
+    return { net, opts: d.on ? d.opts : null };
+  }
+
+  roomDefaults() {
+    const row = this.sql.exec("SELECT v FROM settings WHERE k = 'room'").toArray()[0], v = row ? JSON.parse(row.v) : {};
+    return { on: !!v.on, opts: cleanGameOpts(v.opts) };
+  }
+
+  setRoomDefaults(d) {
+    this.bump();
+    const v = { on: !!d?.on, opts: cleanGameOpts(d?.opts) };
+    this.sql.exec("INSERT INTO settings (k, v) VALUES ('room', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", JSON.stringify(v));
+    return v;
   }
 
   setSettings(net) {
@@ -166,7 +185,7 @@ export class Stats extends DurableObject {
       history: days.map((d) => ({ ...d, usedRequests: Math.round(used(d)), pct: used(d) / FREE_PLAN.doRequestsPerDay * 100 })),
       problems: this.sql.exec('SELECT * FROM problems ORDER BY ts DESC LIMIT 100').toArray(),
       rooms: this.sql.exec('SELECT * FROM room_summaries ORDER BY created DESC LIMIT 50').toArray(),
-      settings: net, projectedHours: projectedHours(worstCaseRate(net)), worstCaseRate: worstCaseRate(net),
+      settings: net, roomDefaults: this.roomDefaults(), projectedHours: projectedHours(worstCaseRate(net)), worstCaseRate: worstCaseRate(net),
     };
   }
 
@@ -296,7 +315,18 @@ export class Stats extends DurableObject {
     return true;
   }
 
-  adminRaces() { this.bump(); return this.recentRaces(100); }
+  /** The admin page's Results tab. */
+  adminResults() {
+    this.bump();
+    return {
+      races: this.recentRaces(100), cups: this.recentCups(30),
+      ghosts: this.sql.exec('SELECT track, ts, name, color, time_ms FROM ghosts').toArray(),
+    };
+  }
+
+  deleteCup(id) { this.bump(); this.sql.exec('DELETE FROM cups WHERE id = ?', id); return true; }
+
+  clearProblems() { this.bump(); this.sql.exec('DELETE FROM problems'); return true; }
 
   getSettingsNoBump() {
     const row = this.sql.exec("SELECT v FROM settings WHERE k = 'net'").toArray()[0];

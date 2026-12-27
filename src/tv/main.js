@@ -84,7 +84,7 @@ function renderPlayers() {
     if (s.pic._k !== pic) { s.pic._k = pic; s.pic.innerHTML = p ? kartPic(p.kart, p.color) : ''; }
     s.swatch.style.background = p ? p.color : '#444';
     s.root.style.setProperty('--pc', p ? p.color : 'transparent');
-    s.state.textContent = !p ? 'Scan the code to take this place' : p.connected ? 'Ready' : 'Phone disconnected';
+    s.state.textContent = !p ? (room.locked ? 'The host has locked the room' : 'Scan the code to take this place') : p.connected ? 'Ready' : 'Phone disconnected';
     s.state.className = 'pstate ' + (!p ? '' : p.connected ? 'ok' : 'bad');
   });
 }
@@ -150,7 +150,7 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto' }, store.get('kp_tv_opts', {}));
+const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto', grace: 20 }, store.get('kp_tv_opts', {}));
 $('optMode').value = opts.mode;
 opts.races = cleanRaces(opts.races) || [...DEFAULT_RACES];
 const cupName = () => (opts.mode === 'custom' ? 'Custom Cup' : CUPS[opts.mode]?.name);
@@ -212,7 +212,7 @@ settingsSummary();
 // ---- settings shared with the room / admin page ----
 const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', split: 'optSplit', sound: 'optSound', quality: 'optQuality' };
 const currentOpts = () => ({ mode: opts.mode, track: opts.track, laps: opts.laps, difficulty: opts.difficulty, items: opts.items, weather: opts.weather,
-  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, quality: opts.quality, sound: sfx.muted ? 'off' : 'on', races: opts.races });
+  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, quality: opts.quality, grace: opts.grace, sound: sfx.muted ? 'off' : 'on', races: opts.races });
 let lastSent = '';
 function reportOpts(force) {
   const o = currentOpts(), s = JSON.stringify(o);
@@ -220,20 +220,27 @@ function reportOpts(force) {
 }
 room.addEventListener('hello', () => reportOpts(true));
 Object.values(OPT_IDS).forEach((id) => $(id).addEventListener('change', () => setTimeout(reportOpts)));
+/** A calm message at the top of the TV for a while (problems use the red banner directly). */
+let noticeT = 0;
+function notice(text, ms, big = false) {
+  const b = $('notice');
+  b.textContent = text; b.hidden = false; b.classList.toggle('big', big);
+  clearTimeout(noticeT);
+  noticeT = setTimeout(() => { b.hidden = true; }, ms);
+}
 room.addEventListener('opts', (e) => {
-  const o = cleanGameOpts(e.detail);
+  const o = cleanGameOpts(e.detail.opts);
   for (const [k, v] of Object.entries(o)) {
     if (k === 'sound') { if ((v === 'off') !== sfx.muted) sfx.toggleMute(); $('optSound').value = v; continue; }
     if (k === 'races') { opts.races = v; renderRaces(); continue; }
     opts[k] = v;
-    $(OPT_IDS[k]).value = String(v);
+    if (OPT_IDS[k]) $(OPT_IDS[k]).value = String(v);
   }
   store.set('kp_tv_opts', opts);
   syncMode(); settingsSummary(); updateStart();
   reportOpts(true);
   const msg = game ? 'Race settings changed by the admin. They apply from the next race.' : 'Race settings changed by the admin.';
-  $('banner').hidden = false; $('banner').textContent = msg;
-  clearTimeout(window.__optT); window.__optT = setTimeout(() => { if ($('banner').textContent === msg) $('banner').hidden = true; }, 6000);
+  if (!e.detail.quiet) notice(msg, 6000);
 });
 $('optSound').addEventListener('change', (e) => { if ((e.target.value === 'off') !== sfx.muted) sfx.toggleMute(); });
 function updateStart() {
@@ -248,7 +255,11 @@ function updateStart() {
 }
 room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);
-room.addEventListener('admin', (e) => { if (e.detail === 'start' && !$('startBtn').disabled) startRace(); });
+room.addEventListener('admin', ({ detail: { cmd, arg } }) => { // race control from the admin page
+  if (cmd === 'say') { if (arg) notice(arg, 10000, true); }
+  else if (cmd === 'start') { if (!$('startBtn').disabled) startRace(); }
+  else game?.adminCommand(cmd, arg);
+});
 function startRace() {
   if (game || launching || !models) return;
   // Grand Prix: one Game per race; the cup state (which race, points) is passed from race to race.
@@ -277,7 +288,7 @@ function launch(gp) {
       game = new Game({
         container: $('game'), room, models, gp,
         onNext: (next) => { game = null; launch(next); },
-        options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off', quality: opts.quality,
+        options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off', quality: opts.quality, grace: opts.grace,
           onSound: () => { $('optSound').value = sfx.muted ? 'off' : 'on'; settingsSummary(); reportOpts(); },
           weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
         onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },

@@ -97,6 +97,7 @@ export class RoomClient extends EventTarget {
         this.attempt = 0;
         if (this.limitHit) { this.limitHit = false; this.emit('banner', null); }
         this.settings = h.settings || { ...DEFAULT_NET };
+        this.locked = !!h.locked;
         h.players.forEach((p, i) => {
           this.players[i] = p ? { ...p, input: this.players[i]?.input || emptyInput() } : null;
         });
@@ -104,7 +105,7 @@ export class RoomClient extends EventTarget {
         this.emit('players');
         this.emit('hello');
         // If we were mid-race when the TV lost its connection, tell the room again.
-        if (this.state !== 'lobby') this.send(['s', this.state]);
+        if (this.state !== 'lobby') this.send(['s', this.state, this.stateInfo]);
         break;
       }
       case 'err':
@@ -155,11 +156,18 @@ export class RoomClient extends EventTarget {
         if (changed) this.emit('buttons', { slot, buttons, changed });
         break;
       }
-      case 'admin': // the admin pressed a button for this room (e.g. start the race)
-        this.emit('admin', m[1]);
+      case 'admin': // race control from the admin page (see shared/admin-commands.js)
+        this.emit('admin', { cmd: m[1], arg: m[2] });
         break;
       case 'opts': // race settings changed on the admin page
-        this.emit('opts', m[1] || {});
+        this.emit('opts', { opts: m[1] || {}, quiet: !!m[2] }); // quiet: a new room's starting settings
+        break;
+      case 'net': // this room's connection settings changed on the admin page
+        this.settings = m[1];
+        break;
+      case 'lock':
+        this.locked = !!m[1];
+        this.emit('players');
         break;
       case 'saved':
         this.emit('saved', m[1] || {});
@@ -193,10 +201,11 @@ export class RoomClient extends EventTarget {
   /** Results of the race that just ended, for the room to check and store (one message per race). */
   sendResults(data) { this.send(['res', data]); }
 
-  setState(state) {
+  /** `info`: which race is starting, shown on the admin page. */
+  setState(state, info = null) {
     if (state === this.state) return;
-    this.state = state;
-    this.send(['s', state]);
+    this.state = state; this.stateInfo = info || undefined;
+    this.send(info ? ['s', state, info] : ['s', state]);
     this.lastBroadcast = 0; // broadcast promptly
   }
 

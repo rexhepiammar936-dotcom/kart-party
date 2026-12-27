@@ -9,68 +9,85 @@
   <link rel="stylesheet" href="/src/admin/admin.css" />
 </head>
 <body>
-  <header>
-    <h1>Kart Party admin</h1>
-    <span id="updated" class="muted"></span>
-    <form method="post" action="/admin/logout"><button class="ghost">Log out</button></form>
+  <header class="top">
+    <h1>Kart Party <span>admin</span></h1>
+    <nav id="tabs" aria-label="Pages">
+      <a href="#rooms">Rooms</a><a href="#results">Results</a><a href="#new">New rooms</a><a href="#usage">Usage</a>
+    </nav>
+    <form method="post" action="/admin/logout"><button class="plain">Log out</button></form>
   </header>
-  <p class="note">All figures are <b>the game's own estimate</b>, counted by the rooms themselves. The official numbers are in the
-    <a href="https://dash.cloudflare.com/?to=/:account/workers/durable-objects" target="_blank" rel="noopener">Cloudflare dashboard</a>
-    (Workers &amp; Pages → Durable Objects → select the namespace → Metrics; account-wide usage is under Workers &amp; Pages → Overview).</p>
+  <p id="problem" class="problem" role="alert" hidden></p>
 
-  <section class="card">
-    <h2>Free-plan budget today (UTC day <span id="day"></span>)</h2>
-    <div class="progress"><div id="bar"></div></div>
-    <div class="grid" id="budget"></div>
-  </section>
+  <main id="rooms" class="page rooms" hidden>
+    <aside>
+      <h2 class="small">Open rooms</h2>
+      <div id="roomList" class="room-list"></div>
+    </aside>
+    <div id="noRoom" class="no-room" hidden></div>
+    <article id="room" hidden>
+      <section class="board" aria-label="Race control">
+        <div class="board-id"><span id="rCode" class="code"></span><button id="rLock" class="switch" role="switch" type="button"><i></i><span>Lock room</span></button></div>
+        <div class="board-now"><h2 id="rState"></h2><p id="rInfo"></p><div id="rButtons" class="btns"></div></div>
+        <form id="sayForm" class="board-say"><label for="say">Show a message on the TV</label>
+          <div class="join"><input id="say" maxlength="120" placeholder="Next race in 5 minutes" autocomplete="off" /><button>Show</button></div><small id="sayNote" role="status"></small></form>
+      </section>
 
-  <section class="card">
-    <h2>Today's play</h2>
-    <div class="grid" id="play"></div>
-  </section>
+      <section><h2>Players</h2><div id="players" class="players"></div></section>
 
-  <section class="card">
-    <h2>Live now</h2>
-    <div id="live"></div>
-  </section>
+      <section><div class="head"><h2>Race settings</h2><span id="optNote" role="status"></span></div><div id="roomOpts"></div></section>
 
-  <section class="card">
+      <details class="more"><summary>Connection settings for this room</summary><div id="roomNet"></div></details>
+      <section class="closing"><button id="rClose" class="danger" type="button">Close this room</button><span id="rTech"></span></section>
+    </article>
+  </main>
+
+  <main id="results" class="page" hidden>
+    <div class="head"><h2>Saved races</h2><select id="raceTrack" aria-label="Track"></select><a href="/results" target="_blank" rel="noopener">Open the public results page</a></div>
+    <p class="hint">The newest 100 races. Deleting a race also takes its times off the leaderboards.</p>
+    <div id="races" class="races"></div>
+    <h2>Record laps</h2>
+    <p class="hint">The see-through ghost car that drives each track's record lap. Delete one, and the next record lap replaces it.</p>
+    <div id="ghosts" class="tiles"></div>
+    <h2>Cup winners</h2>
+    <div id="cups" class="races"></div>
+  </main>
+
+  <main id="new" class="page" hidden>
+    <h2>New rooms</h2>
+    <p class="hint">These apply when a TV opens a new room. To change a room that is already open, choose it under Rooms.</p>
+    <div class="choice" role="radiogroup" aria-label="Starting settings">
+      <button type="button" role="radio" data-def="off"><b>Remember the last settings</b><span>Each TV starts with what it used last time.</span></button>
+      <button type="button" role="radio" data-def="on"><b>Always start with these settings</b><span>Every new room starts the way you set it below.</span></button>
+    </div>
+    <div class="head"><h3 id="defHead">Starting settings</h3><span id="defNote" role="status"></span></div>
+    <div id="defOpts"></div>
+    <h2>Connection settings</h2>
+    <div id="defNet"></div>
+  </main>
+
+  <main id="usage" class="page" hidden>
+    <h2>Free plan today</h2>
+    <div class="meter"><div id="bar"></div></div>
+    <p id="budget" class="budget"></p>
+    <div id="today" class="facts"></div>
     <h2>Last 30 days</h2>
     <div id="chart" class="chart"></div>
     <div class="scroll"><table id="history"></table></div>
-  </section>
-
-  <section class="card">
-    <h2>Saved races <a href="/results" target="_blank" rel="noopener" class="muted" style="font-size:0.7em">public page →</a></h2>
-    <p class="muted">The newest 100. Delete a race to take its times off the leaderboards (it can't be undone).</p>
-    <div class="scroll"><table id="races"></table></div>
-    <p>Record-lap ghost: <select id="ghostTrack"></select> <button class="ghost danger" id="ghostDel">Delete this track's ghost</button></p>
-  </section>
-
-  <section class="card">
-    <h2>Problems</h2>
+    <div class="head"><h2>Problems</h2><button id="clearProblems" class="plain" type="button">Clear the list</button></div>
     <div class="scroll"><table id="problems"></table></div>
-  </section>
+    <p class="hint">These figures are the game's own estimate. The official ones are in the <a href="https://dash.cloudflare.com/?to=/:account/workers/durable-objects" target="_blank" rel="noopener">Cloudflare dashboard</a>.</p>
+  </main>
 
-  <section class="card">
-    <h2>Network settings</h2>
-    <p class="muted">New rooms use these values; running rooms keep theirs.</p>
-    <form id="settingsForm" class="settings">
-      <label>Steering Hz (max per phone) <input type="number" name="steerHz" step="0.1" required /></label>
-      <p class="muted">Steering Hz: any number from 0.5 to 50 (decimals allowed). Phones check their controls 50 times a second, so above 50 changes nothing. Higher numbers feel smoother but use up the free daily budget faster (see the hours below).</p>
-      <label>Steering change threshold (of 64 steps) <input type="number" name="steerThreshold" required /></label>
-      <label>TV broadcast Hz <input type="number" name="tvHz" required /></label>
-      <div id="proj" class="muted"></div>
-      <button type="submit">Save settings</button>
-      <span id="saveMsg" class="muted"></span>
-    </form>
-  </section>
-  <dialog id="racesDlg" class="races-dlg">
-    <h3>Custom cup races <small id="racesDlgCount" class="muted"></small> <span id="racesDlgRoom" class="pill"></span></h3>
-    <div id="racesDlgEditor" class="races-editor"></div>
-    <p class="muted">Used when the room's Mode is <b>Custom cup</b>. Press "Apply to this room" afterwards to send it.</p>
-    <div class="dlg-btns"><button type="button" class="ghost" id="racesDlgCancel">Cancel</button><button type="button" id="racesDlgOk">Done</button></div>
-  </dialog>
+  <dialog id="ask"><h3></h3><p></p><div class="btns"><button type="button" class="plain" value="no">Cancel</button><button type="button" class="danger" value="yes"></button></div></dialog>
+  <dialog id="edit"><form method="dialog">
+    <h3>Edit player</h3>
+    <label class="field">Name <input id="eName" maxlength="12" autocomplete="off" /></label>
+    <div class="field"><span id="eColL">Colour</span><div id="eColors" class="colors" role="radiogroup" aria-labelledby="eColL"></div></div>
+    <div class="field"><span id="eKartL">Kart</span><div id="eKarts" class="karts" role="radiogroup" aria-labelledby="eKartL"></div></div>
+    <div class="field"><span id="eCarL">Handling</span><div id="eCars" class="seg" role="radiogroup" aria-labelledby="eCarL"></div></div>
+    <p id="eNote" class="hint"></p>
+    <div class="btns"><button type="button" class="plain" id="eCancel">Cancel</button><button type="submit" class="go" id="eSave">Save player</button></div>
+  </form></dialog>
   <script type="module" src="/src/admin/main.js"></script>
 </body>
 </html>

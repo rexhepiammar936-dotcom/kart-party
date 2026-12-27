@@ -370,3 +370,14 @@ It has its own build (`vite.tvtest.config.js`) for browsers back to about 2017; 
 
 - Tested (automated): full run in Chrome 79 and in the current Chrome, both with software graphics; the "no WebGL 2" result in Chrome 70 and 79; the verdict texts (unit tests).
 - Needs manual test by you: a real TV. Speeds measured there are the point of the page.
+
+## Admin page (rebuilt)
+
+All tested in headless Chrome with a TV page, a phone page and a simulated phone (38 checks), unless noted:
+login needed for every call; live view of players, positions, lap and clock; every race setting reaches the TV and TV changes
+show on the page; custom cup; time left after the winner (10 to 60 s); edit a player's name, colour, kart and handling (a taken
+colour is refused); message on the TV; lock room (new phones refused, join screen says so); connection settings per room;
+start, pause, resume, restart, reset a kart, next race, end race; the podium still stays 20 s; remove player; close room; new
+rooms with chosen starting settings; no sideways scrolling at 390 px.
+
+- Needs manual test by you: the page on your own phone while a real race runs.

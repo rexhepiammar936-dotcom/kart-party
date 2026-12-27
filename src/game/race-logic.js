@@ -28,6 +28,7 @@ export class RaceLogic {
     this.catchUp = !!opts.catchUp;  // lobby option: players far behind the leading player get a little extra speed
     this.events = [];           // [{type, slot, ...}] consumed by the game each frame
     this.firstFinish = null;
+    this.grace = opts.grace || RACE.finishGrace; // seconds the others get after the first finisher
     for (let slot = 0; slot < 4; slot++) {
       const k = new Kart(slot);
       k.human = opts.humans?.has(slot) || false;   // a human started in this kart
@@ -133,10 +134,10 @@ export class RaceLogic {
     }
   }
 
-  /** Seconds until the race closes: null until the first car has finished, then RACE.finishGrace down to 0. */
+  /** Seconds until the race closes: null until the first car has finished, then `grace` down to 0. */
   get endsIn() {
     if (this.firstFinish == null || this.state !== 'racing') return null;
-    return Math.max(0, RACE.finishGrace - (this.time - this.firstFinish));
+    return Math.max(0, this.grace - (this.time - this.firstFinish));
   }
 
   progress(k, dt, racing) {

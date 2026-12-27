@@ -160,7 +160,7 @@ export class Game {
     this.keepGrid = null; this.grid = grid;
     this.race = new RaceLogic(this.track, {
       grid, trial: this.opts.mode === 'trial',
-      laps: this.opts.laps, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
+      laps: this.opts.laps, grace: this.opts.grace, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
       cars: this.room.players.map((p) => p?.car || 'balanced'), catchUp: !!this.opts.catchUp,
       grip: (WEATHER[this.opts.weather]?.grip || 1) * (this.track.def.theme.grip || 1), // rain, snow
     });
@@ -201,7 +201,7 @@ export class Game {
     this.endShown = null; this.endsEl.className = 'hud-ends';
     this.hud.classList.remove('dim');
     this.room.raceInfo = {};
-    this.room.setState('racing');
+    this.room.setState('racing', { track: this.opts.track, laps: this.race.laps, weather: this.opts.weather || 'day', ...(this.gp && { cup: this.gp.name, race: this.gp.index + 1, races: this.gp.tracks.length }) });
     this.toast('');
     this.ghostLabel = '';
     this.loadGhost();
@@ -919,6 +919,7 @@ export class Game {
   // ---- "RACE ENDS IN 20": from the first finisher until the race closes ----
   updateEndCountdown() {
     const left = this.race.endsIn, info = this.room.raceInfo;
+    info.t = Math.max(0, Math.floor(this.race.time)); // race clock, for the admin page
     const n = left == null ? null : Math.ceil(left);
     if (n == null) delete info.end; else info.end = Math.ceil(left * 10); // tenths, on every broadcast
     if (n === this.endShown) return;
@@ -928,7 +929,7 @@ export class Game {
     el.className = 'hud-ends' + (n > 0 ? ' on' : '') + (last ? ' last' : n != null && n <= 10 ? ' soon' : '');
     if (!n) return;
     el.querySelector('b').textContent = n;
-    el.querySelector('u').style.width = `${(n / RACE.finishGrace) * 100}%`;
+    el.querySelector('u').style.width = `${(n / this.race.grace) * 100}%`;
     if (last) { el.querySelector('b').animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); sfx.play('tick'); }
   }
 
@@ -992,6 +993,16 @@ export class Game {
       page(title, text, [['No, go back', () => main(from)], [yes, act, 'risky']]);
     };
     main();
+  }
+
+  /** Race control from the admin page (the room has checked that it fits the state). The podium still stays up for its full time. */
+  adminCommand(cmd, slot) {
+    if (cmd === 'again') { if (this.results) this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch(); return; }
+    if (cmd === 'lobby') { this.exit(); return; }
+    if (this.results) return;
+    if (cmd === 'pause' || cmd === 'resume') this.setPaused(cmd === 'pause');
+    else if (cmd === 'restart') this.restart();
+    else if (cmd === 'reset' && !this.paused && this.humans.includes(slot)) this.race.requestReset(slot);
   }
 
   /** Same race again from the same grid. */

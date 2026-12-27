@@ -1,10 +1,11 @@
 // Room Durable Object: a relay plus a registry of who is in the room. It never simulates the game.
 // Uses the WebSocket Hibernation API (ctx.acceptWebSocket) so an idle room costs nothing.
 import { DurableObject } from 'cloudflare:workers';
-import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, cleanCar, cleanKart } from '../src/shared/config.js';
+import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, clampNet, cleanCar, cleanKart } from '../src/shared/config.js';
 import { checkResults, checkCup } from '../src/shared/results.js';
 import { checkGhost } from '../src/shared/ghost.js';
 import { cleanGameOpts } from '../src/shared/game-opts.js';
+import { TV_COMMANDS, cleanRaceInfo } from '../src/shared/admin-commands.js';
 
 const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE | BTN.RESET;
 
@@ -48,13 +49,16 @@ export class Room extends DurableObject {
     this.lastStaleCheck = 0;
     this.lastSeen = new Map(); // ws -> ms of last real message (auto-responses tracked by the runtime)
     this.racingSince = 0;
+    this.lastB = '';           // the TV's newest broadcast: race positions for the admin page
+    this.lastAdminPush = 0;
+    this.latency = null;
     ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get('room')) || null;
       if (this.room?.state === 'racing') this.racingSince = Date.now();
     });
   }
 
-  async save() { await this.ctx.storage.put('room', this.room); }
+  async save() { this.pushAdmin(); await this.ctx.storage.put('room', this.room); }
 
   stats() { return this.env.STATS.get(this.env.STATS.idFromName('global')); }
 
@@ -81,15 +85,12 @@ export class Room extends DurableObject {
     const url = new URL(request.url);
     const code = request.headers.get('X-Room-Code');
 
-    // Admin changes this room's race settings: stored, sent to the TV (which uses them from the next race).
-    if (url.pathname === '/internal/opts' && this.room) {
+    // Admin page (the Worker has checked the login): live view of this room, and commands.
+    if (url.pathname === '/internal/live') return this.connectAdmin();
+    if (url.pathname === '/internal/command') {
       this.counts.internal++;
-      const o = cleanGameOpts(await request.json().catch(() => ({})));
-      this.room.gameOpts = { ...(this.room.gameOpts || {}), ...o };
-      await this.save();
-      this.sendTv(['opts', o]);
-      this.ctx.waitUntil(this.flushStats(false));
-      return Response.json({ ok: true, gameOpts: this.room.gameOpts, tv: !!this.tv() });
+      if (!this.room) return Response.json({ ok: false, error: 'gone' });
+      return Response.json(await this.command(await request.json().catch(() => ({}))));
     }
 
     // Join screen (before the phone connects): which colours are taken, by whom. The phone's own place
@@ -101,52 +102,14 @@ export class Room extends DurableObject {
       const mine = this.room.players.findIndex((p) => p && p.uuid === uuid);
       const taken = this.room.players.map((p, i) => (p && i !== mine ? [p.color, p.name] : null)).filter(Boolean);
       const full = mine < 0 && this.room.players.every((p) => p && (p.connected || this.room.state !== 'lobby'));
-      return Response.json({ ok: true, taken, full });
+      return Response.json({ ok: true, taken, full, locked: mine < 0 && !!this.room.locked });
     }
 
     // Admin page: this room's live status (asked on every admin refresh, so it is never out of date).
     if (url.pathname === '/internal/status') {
       if (!this.room) return Response.json({ gone: true });
       this.counts.internal++;
-      return Response.json({
-        state: this.room.state, tvConnected: !!this.tv(), connected: this.connectedCount(), gameOpts: this.room.gameOpts || null,
-        players: this.room.players.map((p, i) => p && { slot: i, name: p.name, connected: p.connected }).filter(Boolean),
-        raceStartedAt: this.racingSince || null,
-      });
-    }
-
-    // Admin: start the race on this room's TV (only from the lobby; the TV checks it has players).
-    if (url.pathname === '/internal/start' && this.room) {
-      this.counts.internal++;
-      const tv = !!this.tv();
-      if (tv && this.room.state === 'lobby') this.sendTv(['admin', 'start']);
-      return Response.json({ ok: tv && this.room.state === 'lobby', tv, state: this.room.state });
-    }
-
-    // Admin: remove a player. Their phone is told and disconnected (it doesn't reconnect by itself);
-    // they can join again with the Join button, like a new player.
-    if (url.pathname === '/internal/kick' && this.room) {
-      this.counts.internal++;
-      const { slot } = await request.json().catch(() => ({}));
-      const p = Number.isInteger(slot) ? this.room.players[slot] : null;
-      if (!p) return Response.json({ ok: false, error: 'no_player' }, { status: 404 });
-      this.room.players[slot] = null;
-      await this.save();
-      for (const ws of this.ctx.getWebSockets('phone')) {
-        const att = ws.deserializeAttachment() || {};
-        if (att.slot !== slot) continue;
-        try { ws.send(JSON.stringify(['err', 'kicked'])); ws.close(4005, 'kicked'); } catch {}
-      }
-      this.sendTv(['leave', slot, 'kicked', true]);
-      this.sendCols();
-      this.ctx.waitUntil(this.flushStats(false));
-      return Response.json({ ok: true, name: p.name });
-    }
-
-    if (url.pathname === '/internal/close') {
-      this.counts.internal++;
-      await this.closeRoom('closed_by_admin');
-      return Response.json({ ok: true });
+      return Response.json(this.adminView());
     }
 
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
@@ -175,10 +138,10 @@ export class Room extends DurableObject {
       if (!tvGoneLong) return this.rejectSocket('code_taken');
       await this.wipe();
     }
-    let created = false;
+    let created = false, firstOpts = null;
     if (!this.room) {
-      let settings;
-      try { settings = await this.stats().getSettings(); } catch (e) { settings = null; }
+      let settings = null;
+      try { ({ net: settings, opts: firstOpts } = await this.stats().newRoomSettings()); } catch (e) { /* stats unavailable: built-in values */ }
       this.room = {
         code, tvToken: token, createdAt: Date.now(), settings, state: 'lobby',
         players: new Array(MAX_PLAYERS).fill(null), tvLeftAt: 0,
@@ -196,10 +159,12 @@ export class Room extends DurableObject {
     await this.ctx.storage.deleteAlarm();
 
     pair[1].send(JSON.stringify(['hello', {
-      code, settings: this.room.settings, state: this.room.state, resumed: !created,
+      code, settings: this.room.settings, state: this.room.state, resumed: !created, locked: !!this.room.locked,
       players: this.room.players.map((p) => p && { name: p.name, color: p.color, car: p.car || 'balanced', kart: cleanKart(p.kart), connected: p.connected, fresh: !!p.fresh }),
     }]));
+    if (firstOpts) pair[1].send(JSON.stringify(['opts', firstOpts, 1])); // starting settings chosen on the admin page
     this.sendPhones(JSON.stringify(['tv', true]));
+    this.pushAdmin();
     if (created) this.ctx.waitUntil(this.stats().event('room_created', code, '').catch(() => {}));
     this.ctx.waitUntil(this.flushStats(false)); // the admin page sees the room (and the TV back) straight away
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -213,6 +178,7 @@ export class Room extends DurableObject {
 
     let slot = players.findIndex((p) => p && p.uuid === uuid);
     const reconnect = slot >= 0;
+    if (!reconnect && this.room.locked) return this.rejectSocket('room_locked');
     if (!reconnect) slot = players.findIndex((p) => !p);
     if (slot < 0 && this.room.state === 'lobby') {
       // In the lobby a new person may take over the slot of someone who left.
@@ -288,15 +254,14 @@ export class Room extends DurableObject {
         if (!colorTaken(this.room.players, att.slot, want)) p.color = want; // taken by someone else: keep the old one
         if (m[3] !== undefined) p.car = cleanCar(m[3]);
         if (m[4] !== undefined) p.kart = cleanKart(m[4]);
-        await this.save();
-        this.sendTv(['prof', att.slot, p.name, p.color, p.car || 'balanced', cleanKart(p.kart)]);
-        try { ws.send(JSON.stringify(['prof', p.name, p.color, p.car || 'balanced', cleanKart(p.kart)])); } catch {} // tell the phone if its colour was refused
-        this.sendCols();
+        await this.saveProfile(att.slot, (msg) => { try { ws.send(JSON.stringify(msg)); } catch {} });
       }
     } else if (att.role === 'tv') {
       const str = typeof message === 'string' ? message : '';
       if (str.startsWith('["b"')) {
         this.sendPhones(str); // one TV message fans out to every phone (outgoing messages are free)
+        this.lastB = str;
+        if (now - this.lastAdminPush > 900) this.pushAdmin();
       } else {
         let m;
         try { m = JSON.parse(str); } catch { return; }
@@ -305,6 +270,7 @@ export class Room extends DurableObject {
           if (m[1] === -1) this.sendPhones(out);
           else for (const w of this.ctx.getWebSockets('s' + m[1])) try { w.send(out); } catch {}
         } else if (m[0] === 's') {
+          this.room.raceInfo = cleanRaceInfo(m[2]) || (m[1] === 'racing' ? null : this.room.raceInfo);
           await this.setState(String(m[1]));
         } else if (m[0] === 'o') {
           // The TV's current race settings (sent when they change), shown on the admin page.
@@ -387,6 +353,7 @@ export class Room extends DurableObject {
     if (state === 'racing') { this.racingSince = now; this.room.raceStart = now; this.room.resultsOpen = false; }
     if (prev === 'racing' && state === 'results') { this.counts.races++; this.room.resultsOpen = true; this.room.raceEnd = now; }
     this.room.state = state;
+    this.lastB = '';
     if (state === 'lobby') {
       this.room.runTracks = []; // races saved since the lobby (for Grand Prix cups)
       // Back in the lobby: free the slots of players who left during the race.
@@ -446,6 +413,116 @@ export class Room extends DurableObject {
     }
   }
 
+  // ---- admin page ----
+
+  /** The admin page's live view of this room. It only listens, so an open page costs one request, not one per refresh. */
+  connectAdmin() {
+    if (!this.room) return this.rejectSocket('gone');
+    this.counts.connects++;
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], ['admin']);
+    pair[1].serializeAttachment({ role: 'admin' });
+    pair[1].send(JSON.stringify(['room', this.adminView()]));
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  pushAdmin() {
+    this.lastAdminPush = Date.now();
+    const list = this.ctx.getWebSockets('admin');
+    if (!list.length || !this.room) return;
+    const str = JSON.stringify(['room', this.adminView()]);
+    for (const ws of list) try { ws.send(str); } catch {}
+  }
+
+  adminView() {
+    const r = this.room, now = Date.now(), c = this.counts;
+    let live = null;
+    if (r.state === 'racing') try {
+      const b = JSON.parse(this.lastB)[1];
+      live = { t: b.t ?? null, end: b.end ?? null, paused: !!b.pz, p: b.p.map((x) => ({ slot: x[0], pos: x[3], lap: x[4], item: x[5], coins: x[11] })) };
+    } catch { /* nothing from this race yet */ }
+    return {
+      code: r.code, state: r.state, tvConnected: !!this.tv(), locked: !!r.locked, createdAt: r.createdAt,
+      net: clampNet(r.settings), gameOpts: r.gameOpts || null, race: r.raceInfo || null, live,
+      resultsAge: r.state === 'results' && r.raceEnd ? now - r.raceEnd : null,
+      players: r.players.map((p, i) => p && { slot: i, name: p.name, color: p.color, car: p.car || 'balanced', kart: cleanKart(p.kart), connected: p.connected }).filter(Boolean),
+      connected: this.connectedCount(), msgsPerSec: c.msgs / Math.max(1, (now - this.lastFlush) / 1000),
+      latencyMs: c.rttN ? Math.round(c.rttSum / c.rttN) : this.latency,
+    };
+  }
+
+  /** One command from the admin page: {action, ...}. Everything in it is checked here. */
+  async command(q) {
+    const r = this.room, tv = !!this.tv(), a = q.action;
+    const slot = Number.isInteger(q.slot) && q.slot >= 0 && q.slot < MAX_PLAYERS ? q.slot : -1, p = r.players[slot];
+    const toPhone = (msg, close) => {
+      for (const ws of this.ctx.getWebSockets('phone')) {
+        if ((ws.deserializeAttachment() || {}).slot !== slot) continue;
+        try { ws.send(JSON.stringify(msg)); if (close) ws.close(...close); } catch {}
+      }
+    };
+
+    if (Object.hasOwn(TV_COMMANDS, a)) { // race control: the TV does it
+      if (!tv) return { ok: false, error: 'tv_offline' };
+      if (!TV_COMMANDS[a].includes(r.state)) return { ok: false, error: 'wrong_state' };
+      if (a === 'start' && !this.connectedCount()) return { ok: false, error: 'no_players' };
+      this.sendTv(['admin', a, a === 'reset' ? slot : a === 'say' ? String(q.text ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120) : null]);
+      return { ok: true };
+    }
+    if (a === 'opts') { // race settings: used from the next race
+      const o = cleanGameOpts(q.opts);
+      r.gameOpts = { ...(r.gameOpts || {}), ...o };
+      await this.save();
+      this.sendTv(['opts', o]);
+      return { ok: true, tv };
+    }
+    if (a === 'net') { // connection settings of this room, from now on
+      r.settings = clampNet({ ...r.settings, ...q.net });
+      await this.save();
+      const m = ['net', r.settings];
+      this.sendTv(m); this.sendPhones(JSON.stringify(m));
+      return { ok: true };
+    }
+    if (a === 'lock') { // nobody new can join; players already in the room can still reconnect
+      r.locked = !!q.on;
+      await this.save();
+      this.sendTv(['lock', r.locked]);
+      return { ok: true };
+    }
+    if (a === 'player') {
+      if (!p) return { ok: false, error: 'no_player' };
+      const color = q.color === undefined ? p.color : cleanColor(q.color, slot);
+      if (colorTaken(r.players, slot, color)) return { ok: false, error: 'color_taken' };
+      p.color = color;
+      if (q.name !== undefined) p.name = cleanName(q.name);
+      if (q.car !== undefined) p.car = cleanCar(q.car);
+      if (q.kart !== undefined) p.kart = cleanKart(q.kart);
+      await this.saveProfile(slot, toPhone);
+      return { ok: true };
+    }
+    if (a === 'kick') { // their phone is told and disconnected; they can join again (unless the room is locked)
+      if (!p) return { ok: false, error: 'no_player' };
+      r.players[slot] = null;
+      await this.save();
+      toPhone(['err', 'kicked'], [4005, 'kicked']);
+      this.sendTv(['leave', slot, 'kicked', true]);
+      this.sendCols();
+      this.ctx.waitUntil(this.flushStats(false));
+      return { ok: true };
+    }
+    if (a === 'close') { await this.closeRoom('closed_by_admin'); return { ok: true }; }
+    return { ok: false, error: 'unknown_action' };
+  }
+
+  /** Stores a player's changed name, colour or kart and tells the TV, their phone and the other phones. */
+  async saveProfile(slot, toPhone) {
+    const p = this.room.players[slot], d = [p.name, p.color, p.car || 'balanced', cleanKart(p.kart)];
+    await this.save();
+    this.sendTv(['prof', slot, ...d]);
+    toPhone(['prof', ...d]); // also tells the phone if its colour was refused
+    this.sendCols();
+  }
+
   summary(closed) {
     const now = Date.now();
     const c = this.counts;
@@ -467,6 +544,7 @@ export class Room extends DurableObject {
   async flushStats(closed) {
     if (!this.room) return;
     const s = this.summary(closed);
+    if (s.latencyMs != null) this.latency = s.latencyMs;
     this.counts = newCounts();
     if (this.racingSince) this.racingSince = Date.now();
     this.lastFlush = Date.now();

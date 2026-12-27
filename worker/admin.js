@@ -1,4 +1,6 @@
 // Admin auth + API. Password comes from the ADMIN_PASSWORD Worker secret only.
+import { ROOM_CODE_RE } from '../src/shared/config.js';
+
 const COOKIE = 'kp_admin';
 const SESSION_SECONDS = 7 * 24 * 3600;
 const enc = new TextEncoder();
@@ -44,14 +46,15 @@ async function isAuthed(req, env) {
 const page = (body, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Kart Party admin</title><style>
-body{font:16px/1.4 system-ui,sans-serif;background:#f4f5f7;color:#222;display:grid;place-items:center;min-height:100vh;margin:0}
-form,.box{background:#fff;padding:24px;border-radius:10px;box-shadow:0 2px 10px #0001;width:min(340px,90vw)}
-input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border-radius:6px;border:1px solid #bbb}
-button{background:#2457c5;color:#fff;border:0;cursor:pointer}.err{color:#b00020}code{background:#eee;padding:2px 4px}
+body{font:17px/1.45 system-ui,sans-serif;background:#ecebe6;color:#17181c;display:grid;place-items:center;min-height:100vh;margin:0}
+form,.box{background:#2a2c31;color:#fff;padding:28px;border-radius:8px;width:min(340px,82vw)}h2{margin:0 0 16px;font-size:26px;font-weight:900;font-style:italic}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border-radius:6px;border:2px solid transparent}
+input{background:#fff;color:#17181c}button{background:#f6b81a;color:#17181c;font-weight:700;margin-top:16px;cursor:pointer}
+input:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:2px}.err{color:#ffb4ab}code{background:#0004;padding:2px 4px}
 </style></head><body>${body}</body></html>`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 const loginForm = (msg = '') => page(`<form method="post" action="/admin/login">
-<h2 style="margin-top:0">Kart Party admin</h2>${msg ? `<p class="err">${msg}</p>` : ''}
+<h2>Kart Party admin</h2>${msg ? `<p class="err">${msg}</p>` : ''}
 <label>Password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
 <button type="submit">Log in</button></form>`, msg ? 401 : 200);
 
@@ -93,7 +96,7 @@ export async function handleAdmin(req, env, url, statsStub) {
       // "TV connected" and the players are current, and rooms that are gone are dropped.
       const d = await statsStub.dashboard();
       d.live = (await Promise.all(d.live.slice(0, 30).map(async (r) => {
-        if (!/^[A-Z]{4}$/.test(r.code || '')) return null;
+        if (!ROOM_CODE_RE.test(r.code || '')) return null;
         try {
           const s = await (await env.ROOM.get(env.ROOM.idFromName(r.code)).fetch('https://room/internal/status')).json();
           if (s.gone) { await statsStub.removeLive(r.code); return null; }
@@ -102,37 +105,36 @@ export async function handleAdmin(req, env, url, statsStub) {
       }))).filter(Boolean);
       return json(d);
     }
-    if (p === '/admin/api/races' && req.method === 'GET') return json({ races: await statsStub.adminRaces() });
-    if (p === '/admin/api/ghost-delete' && req.method === 'POST') {
-      const { track } = await req.json();
-      return json({ ok: await statsStub.deleteGhost(String(track)) });
+    if (p === '/admin/api/results' && req.method === 'GET') return json(await statsStub.adminResults());
+
+    const room = (code) => (ROOM_CODE_RE.test(code || '') ? env.ROOM.get(env.ROOM.idFromName(code)) : null);
+    // Live view of one room (a WebSocket the page only listens to). Only our own page may open it.
+    if (p === '/admin/api/live') {
+      const stub = room(url.searchParams.get('code'));
+      if (!stub) return json({ error: 'bad code' }, 400);
+      if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected websocket' }, 426);
+      if (req.headers.get('Origin') !== url.origin) return json({ error: 'bad origin' }, 403);
+      return stub.fetch(new Request('https://room/internal/live', req));
     }
-    if (p === '/admin/api/race-delete' && req.method === 'POST') {
-      const { id } = await req.json();
-      return json({ ok: await statsStub.deleteRace(Number(id) | 0) });
-    }
-    if (p === '/admin/api/settings' && req.method === 'POST') return json({ settings: await statsStub.setSettings(await req.json()) });
-    if (p === '/admin/api/room-opts' && req.method === 'POST') {
-      const { code, opts } = await req.json();
-      if (!/^[A-Z]{4}$/.test(code || '')) return json({ error: 'bad code' }, 400);
-      const stub = env.ROOM.get(env.ROOM.idFromName(code));
-      const r = await stub.fetch('https://room/internal/opts', { method: 'POST', body: JSON.stringify(opts || {}) });
-      return json(await r.json());
-    }
-    if ((p === '/admin/api/room-start' || p === '/admin/api/kick') && req.method === 'POST') {
-      const body = await req.json();
-      if (!/^[A-Z]{4}$/.test(body.code || '')) return json({ error: 'bad code' }, 400);
-      const stub = env.ROOM.get(env.ROOM.idFromName(body.code));
-      const r = await stub.fetch(`https://room/internal/${p.endsWith('kick') ? 'kick' : 'start'}`, { method: 'POST', body: JSON.stringify({ slot: body.slot }) });
-      return json(await r.json());
-    }
-    if (p === '/admin/api/close' && req.method === 'POST') {
-      const { code } = await req.json();
-      if (!/^[A-Z]{4}$/.test(code || '')) return json({ error: 'bad code' }, 400);
-      const stub = env.ROOM.get(env.ROOM.idFromName(code));
-      await stub.fetch('https://room/internal/close', { method: 'POST' });
-      await statsStub.removeLive(code);
-      return json({ ok: true });
+
+    if (req.method === 'POST') {
+      const body = await req.json().catch(() => null);
+      if (!body || typeof body !== 'object') return json({ error: 'bad request' }, 400);
+      switch (p) {
+        case '/admin/api/room': { // one command for one room, see Room.command
+          const stub = room(body.code);
+          if (!stub) return json({ error: 'bad code' }, 400);
+          const r = await (await stub.fetch('https://room/internal/command', { method: 'POST', body: JSON.stringify(body) })).json();
+          if (r.error === 'gone' || body.action === 'close') await statsStub.removeLive(body.code);
+          return json(r);
+        }
+        case '/admin/api/settings': return json({ settings: await statsStub.setSettings(body) });
+        case '/admin/api/room-defaults': return json({ roomDefaults: await statsStub.setRoomDefaults(body) });
+        case '/admin/api/race-delete': return json({ ok: await statsStub.deleteRace(Number(body.id) | 0) });
+        case '/admin/api/cup-delete': return json({ ok: await statsStub.deleteCup(Number(body.id) | 0) });
+        case '/admin/api/ghost-delete': return json({ ok: await statsStub.deleteGhost(String(body.track)) });
+        case '/admin/api/problems-clear': return json({ ok: await statsStub.clearProblems() });
+      }
     }
     return json({ error: 'not found' }, 404);
   }

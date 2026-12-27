@@ -14,7 +14,7 @@ TV computer (game page)     ──WSS──┘                    └──► S
 | Worker | `worker/index.js` | Routing only: `/ws/{CODE}` → room, `/{CODE}` → controller page, `/admin*`, `/api/config`, `/api/health`, friendly 404. |
 | Room DO | `worker/room.js` | Relay + registry for one room. Knows the TV socket and up to 4 phone slots (UUID, name, colour, connected). Forwards phone input to the TV and fans one TV broadcast out to every phone. Never simulates anything. |
 | Stats DO | `worker/stats.js` | SQLite tables: one row per UTC day, per-room summaries, live rooms, problems, network settings, failed logins. Keeps 30 days. |
-| Admin | `worker/admin.js`, `src/admin/*` | Password login (Worker secret), signed HttpOnly cookie, dashboard API, close room, edit rates. |
+| Admin | `worker/admin.js`, `src/admin/*` | Password login (Worker secret), signed HttpOnly cookie. Live view of a room over a listening WebSocket (`/admin/api/live`), commands as `POST /admin/api/room {code, action, ...}` (checked in `Room.command`, race control listed in `src/shared/admin-commands.js`), results, new-room settings, usage. |
 | TV network client | `src/tv/room-client.js` | Creates/resumes the room, tracks players, smooths steering, sends the broadcast. Reused by the game in Phase 2. |
 | Phone send policy | `src/shared/input-sender.js` | Rate limiting, thresholds, heartbeat, sequence numbers, RTT. Shared with the simulator so measurements match real phones. |
 
