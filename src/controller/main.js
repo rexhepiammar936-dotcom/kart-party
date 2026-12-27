@@ -53,10 +53,19 @@ $('codeForm').addEventListener('submit', (e) => {
 });
 $('msgRetry').addEventListener('click', () => location.reload());
 
+// Equal karts (a race setting): every kart drives the same, so don't show bars, abilities or descriptions.
+let equal = false;
+const showInfo = (el) => { el.innerHTML = equal ? '<p class="ki-equal">All karts drive the same in this room. Pick the one you like best.</p>' : kartInfo(profile.kart); };
+function setEqual(on) {
+  equal = !!on;
+  document.body.classList.toggle('equal-karts', equal);
+  for (const id of ['kartsInfo', 'kartsEditInfo']) if ($(id).innerHTML) showInfo($(id));
+}
+
 // ---------- kart pickers (painted in the player's colour), with how the chosen kart drives under them ----------
 function buildKarts(el, onPick) {
   const info = $(el.id + 'Info');
-  info.innerHTML = kartInfo(profile.kart);
+  showInfo(info);
   el.innerHTML = '';
   for (const [id, k] of Object.entries(KARTS)) {
     const b = document.createElement('button');
@@ -65,7 +74,7 @@ function buildKarts(el, onPick) {
     b.innerHTML = `${kartPic(id, 'var(--me)')}<b>${k.name}</b><small>${k.desc}</small>`;
     b.addEventListener('click', () => {
       profile.kart = id;
-      info.innerHTML = kartInfo(id);
+      showInfo(info);
       saveProfile();
       el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
       onPick?.();
@@ -206,6 +215,7 @@ function onMessage(m) {
       attempt = 0;
       mySlot = w.slot;
       net = w.settings || { ...DEFAULT_NET };
+      setEqual(w.equal);
       sender.setNet(net);
       sender.resetConnection();
       profile.name = w.name; profile.color = w.color; if (w.kart) profile.kart = w.kart;
@@ -216,6 +226,7 @@ function onMessage(m) {
       if (!joined) { joined = true; show('scrPad'); }
       break;
     }
+    case 'equal': setEqual(m[1]); break;
     case 'net': net = m[1]; sender.setNet(net); break; // changed on the admin page
     case 'tv': $('tvBanner').hidden = !!m[1]; break;
     case 'cols': setTaken(m[1].map((x, i) => (x && i !== mySlot ? x : null)).filter(Boolean)); break;
@@ -798,7 +809,7 @@ if (!code) {
       if (!r.ok && !r.error) $('roomNote').textContent = `Room ${code} isn't open. Check the code on the TV.`;
       else if (r.full) $('roomNote').textContent = 'This room is full (4 players).';
       else if (r.locked) $('roomNote').textContent = 'The host has locked this room, so nobody new can join right now.';
-      if (r.ok) setTaken(r.taken || []);
+      if (r.ok) { setTaken(r.taken || []); if (equal !== !!r.equal) setEqual(r.equal); }
     } catch { /* offline: the Join button reports problems */ }
     setTimeout(checkRoom, 4000);
   };

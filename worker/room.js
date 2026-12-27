@@ -77,6 +77,16 @@ export class Room extends DurableObject {
   colsMsg() { return JSON.stringify(['cols', (this.room?.players || []).map((p) => p && [p.color, p.name])]); }
   sendCols() { if (this.room) this.sendPhones(this.colsMsg()); }
 
+  equalKarts() { return this.room?.gameOpts?.equal === 'on'; }
+
+  /** New race settings. Phones only need to know one of them: with equal karts they don't show how each kart drives. */
+  async setOpts(o) {
+    const was = this.equalKarts();
+    this.room.gameOpts = o;
+    await this.save();
+    if (this.equalKarts() !== was) this.sendPhones(JSON.stringify(['equal', !was]));
+  }
+
   connectedCount() {
     return this.room ? this.room.players.filter((p) => p && p.connected).length : 0;
   }
@@ -102,7 +112,7 @@ export class Room extends DurableObject {
       const mine = this.room.players.findIndex((p) => p && p.uuid === uuid);
       const taken = this.room.players.map((p, i) => (p && i !== mine ? [p.color, p.name] : null)).filter(Boolean);
       const full = mine < 0 && this.room.players.every((p) => p && (p.connected || this.room.state !== 'lobby'));
-      return Response.json({ ok: true, taken, full, locked: mine < 0 && !!this.room.locked });
+      return Response.json({ ok: true, taken, full, equal: this.equalKarts(), locked: mine < 0 && !!this.room.locked });
     }
 
     // Admin page: this room's live status (asked on every admin refresh, so it is never out of date).
@@ -206,7 +216,7 @@ export class Room extends DurableObject {
     pair[1].serializeAttachment({ role: 'phone', slot, connId });
     this.lastSeen.set(pair[1], Date.now());
     pair[1].send(JSON.stringify(['welcome', {
-      slot, name, color, kart, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
+      slot, name, color, kart, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(), equal: this.equalKarts(),
     }]));
     this.sendTv(['join', slot, name, color, reconnect, fresh, kart]);
     this.sendCols();
@@ -274,8 +284,7 @@ export class Room extends DurableObject {
           await this.setState(String(m[1]));
         } else if (m[0] === 'o') {
           // The TV's current race settings (sent when they change), shown on the admin page.
-          this.room.gameOpts = cleanGameOpts(m[1]);
-          await this.save();
+          await this.setOpts(cleanGameOpts(m[1]));
         } else if (m[0] === 'res') {
           await this.saveResults(m[1]);
         } else if (m[0] === 'close') {
@@ -471,8 +480,7 @@ export class Room extends DurableObject {
     }
     if (a === 'opts') { // race settings: used from the next race
       const o = cleanGameOpts(q.opts);
-      r.gameOpts = { ...(r.gameOpts || {}), ...o };
-      await this.save();
+      await this.setOpts({ ...(r.gameOpts || {}), ...o });
       this.sendTv(['opts', o]);
       return { ok: true, tv };
     }

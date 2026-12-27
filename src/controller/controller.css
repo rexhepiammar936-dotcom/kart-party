@@ -220,3 +220,7 @@ button.mini-link { cursor: pointer; }
 .sheet .karts { grid-template-columns: repeat(6, 1fr); } .sheet .karts small { display: none; }
 @media (max-width: 620px) { .sheet .karts { grid-template-columns: repeat(3, 1fr); } }
 #scrJoin { justify-content: safe center; }
+
+/* equal karts: how a kart drives doesn't matter, so only its name is shown */
+.equal-karts .karts small { display: none; }
+.ki-equal { margin: 0; line-height: 1.35; }
