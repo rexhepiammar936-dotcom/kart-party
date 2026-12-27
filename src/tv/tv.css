@@ -277,3 +277,4 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .results.cup .res-name { overflow-wrap: normal; white-space: nowrap; }
 .results.cup .cup-cols { grid-template-columns: 1.55fr 1fr; gap: 1rem; }
 .results.cup .res-kart { width: 4em; } .results.cup .res-kart .kp { width: 4em; margin: -0.2em 0; }
+.hud-root.podium .shared-map, .hud-root.podium .hud-ends { display: none; }

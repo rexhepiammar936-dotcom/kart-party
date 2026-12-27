@@ -193,6 +193,9 @@ export class Game {
     this.renderer.compile(this.scene, this.cameras[0] || new THREE.PerspectiveCamera()); // no shader hiccups in the race
     this.lastCd = null;
     this.results = null;
+    // The podium is built with the track, so the ceremony starts without a stutter
+    this.podium ||= new Podium({ title: this.gp ? `${this.gp.name}, ${this.track.def.name}` : this.track.def.name, renderer: this.renderer, quality: this.q });
+    this.renderer.shadowMap.needsUpdate = true; // (that used the shadow pass: draw the track's shadows afterwards)
     this.setPaused(false);
     this.hud.classList.add('intro');  // race HUD stays hidden during the fly-over
     this.endShown = null; this.endsEl.className = 'hud-ends';
@@ -1137,7 +1140,6 @@ export class Game {
 
   // ---- podium: the victory stage with the top three (src/game/podium.js) ----
   showPodium() {
-    this.podium ||= new Podium({ title: this.gp ? `${this.gp.name}, ${this.track.def.name}` : this.track.def.name, renderer: this.renderer, quality: this.q });
     const top = this.race.results().slice(0, 3);
     this.hud.insertAdjacentHTML('afterbegin', '<div class="pod-fade"></div>');
     setTimeout(() => this.hud.querySelector('.pod-fade')?.remove(), 1200);

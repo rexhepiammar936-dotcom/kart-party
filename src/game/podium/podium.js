@@ -6,6 +6,7 @@
 // It only shows the result the race gives it; it never works out places itself.
 import * as THREE from 'three';
 import { Particles } from '../particles.js';
+import { kartMaterial } from '../kart-material.js';
 import { sceneClock } from '../scenery.js';
 import { PLACE, makeMaterials, clamp01, easeOut, easeInOut, overshoot } from './materials.js';
 import { PLATFORMS, SCREEN, makeStage, setBoard, setScreen } from './stage.js';
@@ -42,6 +43,27 @@ export class Podium {
     this.sparks = new Particles(scene, 1100, 0.42, { additive: true, floor: 0.04 });
     this.color = new THREE.Color();
     this.acts = [];
+    this.warm();
+  }
+
+  /**
+   * Graphics drivers prepare a material the first time it is really drawn, which can take a moment. So the
+   * whole stage is drawn once while the track is loading, together with a dummy in the karts' material that
+   * stays under the floor (it keeps that version of the shader ready over rematches).
+   */
+  warm() {
+    const g = this.keep(new THREE.BoxGeometry(0.1, 0.1, 0.1)), n = g.attributes.position.count, one = () => new THREE.BufferAttribute(new Float32Array(n * 4).fill(1), 4);
+    g.setAttribute('color', one()); g.setAttribute('_pbr', one());
+    const dummy = new THREE.Mesh(g, this.keep(kartMaterial())); dummy.position.y = -1; dummy.castShadow = dummy.receiveShadow = true; dummy.frustumCulled = false; this.scene.add(dummy);
+    const hidden = []; this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    for (const p of [this.confetti, this.sparks]) { this.color.set(0); p.emit(0, -5, 0, 0, 0, 0, 0.01, this.color); p.points.visible = true; }
+    const r = this.renderer, size = r.getSize(new THREE.Vector2());
+    this.frame(Math.max(2, size.x), Math.max(2, size.y), 1, 9); this.free = undefined;
+    r.setScissorTest(false); r.setViewport(0, 0, 64, 64);
+    if (this.quality.shadows) r.shadowMap.needsUpdate = true;
+    r.render(this.scene, this.camera);
+    r.clear();
+    for (const o of hidden) o.visible = false;
   }
 
   /** Soft boxes around the stage, for reflections in the metal and paint. */
@@ -91,7 +113,6 @@ export class Podium {
     this.trophies.forEach((t, i) => { t.visible = false; t.userData.on = i < places.length; });
     this.stage.platforms.forEach((p) => { p.board.visible = false; });
     setScreen(this.stage, { title: this.title, ...(places[0] || { name: '', time: '' }) });
-    this.renderer.compile(this.scene, this.camera); // prepare everything while the picture is still black
   }
 
   once(name, at, fn) { if (this.t >= at && !this.fired.has(name)) { this.fired.add(name); fn(); } }
@@ -189,6 +210,7 @@ export class Podium {
     cam.position.set(sway - (1 - open) * 9, 3.6 + (CAM_Y - 3.6) * open, shot.dist * (0.72 + 0.28 * open));
     cam.lookAt(sway * 0.25, 3 + (shot.y - 3) * open, 0);
     cam.updateProjectionMatrix();
+    this.scene.fog.near = shot.dist + 22; this.scene.fog.far = shot.dist + 75; // only the far edge of the floor fades, however far back we stand
   }
 
   /** Distance and height to aim at so that the frame box (stage, trophies, screen) just fits. */
