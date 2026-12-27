@@ -3,7 +3,7 @@
 import { Kart, collideKarts } from './kart.js';
 import { CpuDriver } from './ai.js';
 import { ItemSystem } from './items.js';
-import { CAR_TYPES } from '../shared/config.js';
+import { KARTS } from '../shared/config.js';
 import { AI, RACE, RECOVERY, TRACK } from './tuning.js';
 
 import { GHOST_DT } from './tuning.js';
@@ -37,7 +37,7 @@ export class RaceLogic {
       k.stuckT = 0; k.wrongT = 0; k.offT = 0; k.wrongWay = false; k.lapTimes = []; k.lapStart = 0;
       k.tryT = 0; k.idleT = 0; k.anchorX = null; k.anchorZ = 0; k.recoverT = 0; k.resetCd = 0; // see watchStuck()
       k.rec = []; k.recDirty = false; k.bestGhost = null; // ghost recording (see GHOST_DT)
-      if (k.human && opts.cars?.[slot]) k.car = CAR_TYPES[opts.cars[slot]] || CAR_TYPES.balanced;
+      if (opts.designs?.[slot]) k.spec = KARTS[opts.designs[slot]] || KARTS.classic; // players and CPUs alike
       k.weatherGrip = opts.grip || 1; // rain
       // Grid: two columns, humans in front so they start in view of each other.
       this.karts.push(k);
@@ -70,6 +70,17 @@ export class RaceLogic {
     const k = this.karts[slot];
     if (!k.human || k.finished) return;
     k.cpuControl = !humanDriving;
+  }
+
+  /** Slipstream: close behind another moving kart, in its track, for karts that have the ability. Builds up in about a second. */
+  slipstream(k, dt) {
+    let on = false;
+    if (k.speed > 15) for (const o of this.racers) {
+      if (o === k || o.speed < 12) continue;
+      const dx = o.x - k.x, dz = o.z - k.z, fx = Math.sin(k.heading), fz = Math.cos(k.heading), ahead = dx * fx + dz * fz;
+      if (ahead > 3 && ahead < 26 && Math.abs(dx * fz - dz * fx) < 2.4) { on = true; break; }
+    }
+    k.tow = Math.max(0, Math.min(1, k.tow + (on ? dt : -dt * 0.8)));
   }
 
   bestHumanDist() {
@@ -108,7 +119,7 @@ export class RaceLogic {
       if (!racing) { k.input.accel = false; k.input.brake = false; k.input.drift = false; k.input.item = false; }
     });
     if (racing) {
-      for (const k of this.racers) k.update(dt, this.track);
+      for (const k of this.racers) { if (k.spec.tow) this.slipstream(k, dt); k.update(dt, this.track); }
       // Ghost recording: one sample [x, z, heading] (as integers) every GHOST_DT seconds of the lap.
       for (const k of this.karts) {
         if (!k.human || k.finished || k.lap < 1) continue;

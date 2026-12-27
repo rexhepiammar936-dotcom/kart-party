@@ -26,7 +26,7 @@ class FakeRoom extends EventTarget {
   constructor(n) {
     super();
     this.raceInfo = {};
-    this.players = [0, 1, 2, 3].map((i) => (i < n ? { name: 'Player ' + (i + 1), color: COLORS[i], kart: KARTS[i], car: 'balanced', connected: true, fresh: false } : null));
+    this.players = [0, 1, 2, 3].map((i) => (i < n ? { name: 'Player ' + (i + 1), color: COLORS[i], kart: KARTS[i], connected: true, fresh: false } : null));
   }
   buttons() { return 0; }
   steerValue() { return 0; }

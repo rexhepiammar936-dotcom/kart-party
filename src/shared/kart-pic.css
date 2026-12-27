@@ -1,3 +1,10 @@
 /* Picture of a kart in any paint colour: the white-painted kart, with the colour laid over its paint only. */
 .kp { position: relative; display: block; aspect-ratio: 3 / 2; isolation: isolate; background: var(--img) center / contain no-repeat; }
 .kp::after { content: ''; position: absolute; inset: 0; background: var(--kc, #f6b81a); mix-blend-mode: multiply; -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
+
+/* How the chosen kart drives */
+.kart-info { text-align: left; }
+.ki-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45em 1.4em; margin: 0; }
+.ki-stats div { display: grid; gap: 0.2em; } .ki-stats dt { font-size: 0.85em; font-weight: 600; } .ki-stats dd { margin: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.ki-stats i { height: 0.5em; border-radius: 2px; background: currentColor; opacity: 0.2; } .ki-stats i.on { opacity: 1; }
+.ki-special { margin: 0.8em 0 0; font-weight: 500; line-height: 1.35; } .ki-special b { font-weight: 800; }

@@ -26,7 +26,7 @@ export class CpuDriver {
     if (p.racingLine) {
       // Racing line: stay wide before a corner, cut to the inside at the apex, run wide on the exit.
       // (+ curvature = turning left; + lat = right of the centre line, so the inside of a left turn is -lat.)
-      const W = TRACK.roadHalf - 2.2;
+      const W = TRACK.roadHalf - 2.2 - Math.max(0, k.spec.steer - 1) * 14; // karts that turn in quickly need more room on the inside
       let kNear = 0, kFar = 0;
       for (let d = 0; d <= 14; d += 2) kNear += track.k[track.idx(k.s + d)] / 8;
       for (let d = 22; d <= 60; d += 4) kFar += track.k[track.idx(k.s + d)] / 10;
@@ -63,7 +63,7 @@ export class CpuDriver {
     const tp = track.pointAt(k.s + look, lat);
     const want = Math.atan2(tp.x - k.x, tp.z - k.z);
     const diff = wrapAngle(want - k.heading);
-    let steer = Math.max(-1, Math.min(1, -diff * 2.4));
+    let steer = Math.max(-1, Math.min(1, -diff * 2.4 / k.spec.steer)); // same line in a kart that steers quicker
     this.steer += (steer - this.steer) * Math.min(1, dt / p.reaction);
 
     // Target speed from the sharpest curvature in the braking zone ahead.
@@ -75,11 +75,12 @@ export class CpuDriver {
     if (leadGap > rb.distance) band = rb.slowMul;
     else if (leadGap < -rb.distance) band = rb.fastMul;
     k.speedMul = p.speedMul * band;
-    const target = Math.min(KART.maxSpeed * k.speedMul, safe);
+    const target = Math.min(KART.maxSpeed * k.speedMul * k.spec.top * (1 + k.tow * (k.spec.tow || 0)), safe);
 
     // Hard CPUs drift through long bends for mini-turbos.
     const kHere = Math.abs(track.k[track.idx(k.s + 6)]);
-    const drift = p.drifts && (k.drifting ? kHere > 0.012 : kHere > 0.02 && k.speed > 16 && Math.abs(this.steer) > 0.35);
+    const wide = Math.abs(k.lat + k.slide * 0.3) > TRACK.roadHalf - 1.6; // about to run onto the grass: let go
+    const drift = p.drifts && !wide && (k.drifting ? kHere > 0.012 : kHere > 0.02 && k.speed > 16 && Math.abs(this.steer) > 0.35);
 
     k.input.steer = this.steer;
     k.input.accel = k.speed < target;

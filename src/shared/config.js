@@ -77,21 +77,28 @@ export function clampNet(input) {
   return out;
 }
 
-// Car types, chosen on the phone in the lobby. Multipliers on the normal car (KART in tuning.js).
-export const CAR_TYPES = {
-  balanced: { name: 'Balanced', icon: '⚖️', desc: 'Good at everything', top: 1, accel: 1, grip: 1, steer: 1 },
-  speed: { name: 'Speed', icon: '⚡', desc: 'Faster on straights, slides more', top: 1.06, accel: 0.94, grip: 0.8, steer: 0.92 },
-  grip: { name: 'Grip', icon: '🎯', desc: 'Sticks in corners, lower top speed', top: 0.95, accel: 1.08, grip: 1.3, steer: 1.12 },
-};
-// Kart designs, chosen on the phone next to the handling type above. Looks only: every kart drives the same.
+// The karts, chosen on the phone. A kart is its looks, how it drives, and one special ability.
+//   top, accel, grip, steer   multipliers on the normal car (KART in game/tuning.js)
+//   the ability               one more number, used by game/kart.js (and race-logic.js for the slipstream)
+// Balanced so that a clean race takes about the same time in each: test/cars.test.js checks it on every track.
 // Models: public/models/karts/<id>.glb, made by scripts/karts. Pictures for menus: public/karts/<id>.webp.
 export const KARTS = {
-  classic: { name: 'Clubman', desc: 'Classic kart' },
-  ion: { name: 'Ion', desc: 'Futuristic' },
-  apex: { name: 'Apex', desc: 'Aero racer' },
-  retro: { name: 'Duchess', desc: 'Fifties racer' },
-  monster: { name: 'Boulder', desc: 'Off-road monster' },
-  compact: { name: 'Peanut', desc: 'Little one' },
+  classic: { name: 'Clubman', desc: 'Good at everything', top: 1, accel: 1, grip: 1, steer: 1,
+    special: 'Quick sparks', does: 'Drift boosts charge faster', charge: 1.3 },
+  ion: { name: 'Ion', desc: 'Fast and slippery', top: 1.025, accel: 1.06, grip: 0.8, steer: 0.94, scrub: 1.7,
+    special: 'Long boost', does: 'Every boost lasts longer', boost: 1.3 },
+  apex: { name: 'Apex', desc: 'Glued to the road', top: 0.99, accel: 0.94, grip: 1.35, steer: 1.08,
+    special: 'Downforce', does: 'Keeps its speed in corners', scrub: 0.35 },
+  retro: { name: 'Duchess', desc: 'Fastest on straights', top: 1.06, accel: 0.92, grip: 0.9, steer: 0.94, scrub: 1.8,
+    special: 'Slipstream', does: 'Speeds up behind another kart', tow: 0.1 },
+  monster: { name: 'Boulder', desc: 'Big and heavy', top: 0.98, accel: 0.96, grip: 1.1, steer: 0.96, scrub: 0.6,
+    special: 'Off-road', does: 'Fast on grass, shoves others aside', offroad: 2.1, mass: 1.8 },
+  compact: { name: 'Peanut', desc: 'Quick and nimble', top: 0.97, accel: 1.15, grip: 1.1, steer: 1.12, scrub: 0.55,
+    special: 'Bounce back', does: 'Recovers faster from hits', recover: 1.5, mass: 0.85 },
 };
+/** 1 to 5 for the bars in the menus; 3 is a normal kart. */
+export function kartStats(id) {
+  const k = KARTS[id], bar = (v, lo, hi) => Math.max(1, Math.min(5, Math.round(3 + (v < 1 ? -2 * (1 - v) / (1 - lo) : 2 * (v - 1) / (hi - 1)))));
+  return [['Speed', bar(k.top, 0.97, 1.06)], ['Acceleration', bar(k.accel, 0.9, 1.15)], ['Grip', bar(k.grip, 0.8, 1.35)], ['Steering', bar(k.steer, 0.92, 1.12)]];
+}
 export const cleanKart = (k) => (Object.hasOwn(KARTS, k) ? k : 'classic');
-export const cleanCar = (c) => (Object.hasOwn(CAR_TYPES, c) ? c : 'balanced');

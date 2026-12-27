@@ -1,7 +1,7 @@
 // Room Durable Object: a relay plus a registry of who is in the room. It never simulates the game.
 // Uses the WebSocket Hibernation API (ctx.acceptWebSocket) so an idle room costs nothing.
 import { DurableObject } from 'cloudflare:workers';
-import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, clampNet, cleanCar, cleanKart } from '../src/shared/config.js';
+import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, clampNet, cleanKart } from '../src/shared/config.js';
 import { checkResults, checkCup } from '../src/shared/results.js';
 import { checkGhost } from '../src/shared/ghost.js';
 import { cleanGameOpts } from '../src/shared/game-opts.js';
@@ -160,7 +160,7 @@ export class Room extends DurableObject {
 
     pair[1].send(JSON.stringify(['hello', {
       code, settings: this.room.settings, state: this.room.state, resumed: !created, locked: !!this.room.locked,
-      players: this.room.players.map((p) => p && { name: p.name, color: p.color, car: p.car || 'balanced', kart: cleanKart(p.kart), connected: p.connected, fresh: !!p.fresh }),
+      players: this.room.players.map((p) => p && { name: p.name, color: p.color, kart: cleanKart(p.kart), connected: p.connected, fresh: !!p.fresh }),
     }]));
     if (firstOpts) pair[1].send(JSON.stringify(['opts', firstOpts, 1])); // starting settings chosen on the admin page
     this.sendPhones(JSON.stringify(['tv', true]));
@@ -190,10 +190,10 @@ export class Room extends DurableObject {
     const name = cleanName(params.get('name') || prev?.name);
     const color = uniqueColor(players, slot, cleanColor(params.get('color') || prev?.color, slot));
     const connId = crypto.randomUUID();
-    const car = cleanCar(params.get('car') || prev?.car), kart = cleanKart(params.get('kart') || prev?.kart);
+    const kart = cleanKart(params.get('kart') || prev?.kart);
     // The phone remembers whether its owner has seen the short tutorial (tut=0: not yet).
     const fresh = params.has('tut') ? params.get('tut') === '0' : !!prev?.fresh;
-    players[slot] = { uuid, name, color, car, kart, fresh, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
+    players[slot] = { uuid, name, color, kart, fresh, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
     if (reconnect) this.counts.reconnects++;
     this.counts.peakPlayers = Math.max(this.counts.peakPlayers, this.connectedCount());
     await this.save();
@@ -206,9 +206,9 @@ export class Room extends DurableObject {
     pair[1].serializeAttachment({ role: 'phone', slot, connId });
     this.lastSeen.set(pair[1], Date.now());
     pair[1].send(JSON.stringify(['welcome', {
-      slot, name, color, car, kart, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
+      slot, name, color, kart, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
     }]));
-    this.sendTv(['join', slot, name, color, reconnect, car, fresh, kart]);
+    this.sendTv(['join', slot, name, color, reconnect, fresh, kart]);
     this.sendCols();
     this.ctx.waitUntil(this.flushStats(false));
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -252,8 +252,8 @@ export class Room extends DurableObject {
         p.name = cleanName(m[1]);
         const want = cleanColor(m[2], att.slot);
         if (!colorTaken(this.room.players, att.slot, want)) p.color = want; // taken by someone else: keep the old one
-        if (m[3] !== undefined) p.car = cleanCar(m[3]);
-        if (m[4] !== undefined) p.kart = cleanKart(m[4]);
+        const kart = m[4] ?? m[3]; // (a phone page from before 28 December also sent a handling type first)
+        if (kart !== undefined) p.kart = cleanKart(kart);
         await this.saveProfile(att.slot, (msg) => { try { ws.send(JSON.stringify(msg)); } catch {} });
       }
     } else if (att.role === 'tv') {
@@ -445,7 +445,7 @@ export class Room extends DurableObject {
       code: r.code, state: r.state, tvConnected: !!this.tv(), locked: !!r.locked, createdAt: r.createdAt,
       net: clampNet(r.settings), gameOpts: r.gameOpts || null, race: r.raceInfo || null, live,
       resultsAge: r.state === 'results' && r.raceEnd ? now - r.raceEnd : null,
-      players: r.players.map((p, i) => p && { slot: i, name: p.name, color: p.color, car: p.car || 'balanced', kart: cleanKart(p.kart), connected: p.connected }).filter(Boolean),
+      players: r.players.map((p, i) => p && { slot: i, name: p.name, color: p.color, kart: cleanKart(p.kart), connected: p.connected }).filter(Boolean),
       connected: this.connectedCount(), msgsPerSec: c.msgs / Math.max(1, (now - this.lastFlush) / 1000),
       latencyMs: c.rttN ? Math.round(c.rttSum / c.rttN) : this.latency,
     };
@@ -495,7 +495,6 @@ export class Room extends DurableObject {
       if (colorTaken(r.players, slot, color)) return { ok: false, error: 'color_taken' };
       p.color = color;
       if (q.name !== undefined) p.name = cleanName(q.name);
-      if (q.car !== undefined) p.car = cleanCar(q.car);
       if (q.kart !== undefined) p.kart = cleanKart(q.kart);
       await this.saveProfile(slot, toPhone);
       return { ok: true };
@@ -516,7 +515,7 @@ export class Room extends DurableObject {
 
   /** Stores a player's changed name, colour or kart and tells the TV, their phone and the other phones. */
   async saveProfile(slot, toPhone) {
-    const p = this.room.players[slot], d = [p.name, p.color, p.car || 'balanced', cleanKart(p.kart)];
+    const p = this.room.players[slot], d = [p.name, p.color, cleanKart(p.kart)];
     await this.save();
     this.sendTv(['prof', slot, ...d]);
     toPhone(['prof', ...d]); // also tells the phone if its colour was refused

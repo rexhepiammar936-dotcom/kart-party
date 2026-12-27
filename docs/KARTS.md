@@ -2,7 +2,9 @@
 
 ## Karts
 
-Six original designs, modelled in code (no downloaded car models). A kart is looks only: size, collisions and driving are the same for all; handling is a separate choice (`CAR_TYPES`).
+Six original designs, modelled in code (no downloaded car models). Size is the same for all. How each one drives and its special ability are in `KARTS` (`src/shared/config.js`); the physics read them as `kart.spec` (`src/game/kart.js`, the slipstream in `race-logic.js`).
+
+Balance (computer drivers): a clean three-lap race on each of the 8 tracks takes on average within 2 % of Clubman in every kart; over 384 simulated races with items, each kart won 19 to 31 % (25 % is exactly fair). `npm test` fails if a kart drifts more than 4.5 % away on three of the tracks.
 
 | File | What it does |
 |---|---|

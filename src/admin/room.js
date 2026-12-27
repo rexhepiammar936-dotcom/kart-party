@@ -1,8 +1,8 @@
 // The page of one room. A WebSocket brings every change of the room straight here; commands go out as POSTs.
-import { CAR_TYPES, KARTS, MAX_PLAYERS, PLAYER_COLORS } from '../shared/config.js';
+import { KARTS, MAX_PLAYERS, PLAYER_COLORS } from '../shared/config.js';
 import { TRACK_INFO, CUPS } from '../shared/results.js';
 import { GAME_OPTS } from '../shared/game-opts.js';
-import { kartPic } from '../shared/kart-pic.js';
+import { kartPic, kartInfo } from '../shared/kart-pic.js';
 import { ITEM_DEFS } from '../game/items.js';
 import { RACE } from '../game/tuning.js';
 import { $, api, ask, check, clock, esc, plural, problem, put, radio } from './ui.js';
@@ -98,7 +98,7 @@ function renderPlayers() {
     if (!p) return `<div class="player empty"><b>${i + 1}</b><span>${v.locked ? 'Room is locked' : 'Open place'}</span></div>`;
     const status = !p.connected ? '<span class="warn">Phone disconnected</span>'
       : racing && l?.pos ? `<b>${l.pos}${['st', 'nd', 'rd'][l.pos - 1] || 'th'}</b>, lap ${l.lap} of ${v.race?.laps ?? '?'}${l.item && ITEM_DEFS[l.item] ? `, ${ITEM_DEFS[l.item].icon}` : ''}`
-        : `${KARTS[p.kart].name}, ${CAR_TYPES[p.car].name}`;
+        : KARTS[p.kart].name;
     return `<div class="player" style="--pc:${p.color}">${kartPic(p.kart, p.color)}<h3>${esc(p.name)}</h3><p>${status}</p>
       <div class="btns"><button type="button" class="plain" data-edit="${i}">Edit</button>${racing && p.connected ? `<button type="button" class="plain" data-reset="${i}">Reset kart</button>` : ''}<button type="button" class="plain red" data-kick="${i}">Remove</button></div></div>`;
   }).join(''));
@@ -156,17 +156,16 @@ let editing = -1, pick = {};
 function edit(slot) {
   const p = v.players.find((x) => x.slot === slot);
   if (!p) return;
-  editing = slot; pick = { color: p.color, kart: p.kart, car: p.car };
+  editing = slot; pick = { color: p.color, kart: p.kart };
   $('eName').value = p.name;
   const taken = new Map(v.players.filter((x) => x.slot !== slot).map((x) => [x.color, x.name])), colors = [...new Set([...PLAYER_COLORS, p.color])];
   $('eColors').innerHTML = colors.map((c, i) => radio('color', c, false, '').replace('<button', `<button style="--c:${c}" aria-label="Colour ${i + 1}${taken.has(c) ? `, taken by ${esc(taken.get(c))}` : ''}" ${taken.has(c) ? 'disabled' : ''}`)).join('');
   $('eKarts').innerHTML = Object.entries(KARTS).map(([id, k]) => radio('kart', id, false, `${kartPic(id, 'var(--c)')}<span>${k.name}</span>`)).join('');
-  $('eCars').innerHTML = Object.entries(CAR_TYPES).map(([id, c]) => radio('car', id, false, c.name)).join('');
   $('eNote').textContent = v.state === 'lobby' ? '' : 'The race on the TV shows these changes from the next race.';
   showPick();
   $('edit').showModal();
 }
-function showPick() { for (const g in pick) check($('edit'), g, pick[g]); $('edit').style.setProperty('--c', pick.color); }
+function showPick() { for (const g in pick) check($('edit'), g, pick[g]); $('edit').style.setProperty('--c', pick.color); $('eInfo').innerHTML = kartInfo(pick.kart); }
 $('edit').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { pick[b.dataset.g] = b.dataset.v; showPick(); } });
 $('eCancel').addEventListener('click', () => $('edit').close());
 $('edit').querySelector('form').addEventListener('submit', async (e) => {

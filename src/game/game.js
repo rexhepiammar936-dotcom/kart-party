@@ -18,7 +18,7 @@ import { TRACK_INFO, pointsFor } from '../shared/results.js';
 export const sfx = new Sfx();
 const ITEM_SOUND = { turbo3: 'boost', turbo2: 'boost', turbo1: 'boost', snowball: 'throw', mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
 const HIT_SOUND = { oil: 'slip', banana: 'spin', snowball: 'freeze' };
-import { BTN, PLAYER_COLORS, CAR_TYPES, KARTS } from '../shared/config.js';
+import { BTN, PLAYER_COLORS, KARTS } from '../shared/config.js';
 import { TUTORIAL_HTML } from '../shared/tutorial.js';
 import { layoutViewports } from './game-layout.js';
 export { layoutViewports };
@@ -156,12 +156,16 @@ export class Game {
     this.humans = this.room.players.map((p, i) => (p?.connected ? i : -1)).filter((i) => i >= 0);
     // Starting grid: random for the first race; after that, the finishing order of the last race
     // (a rematch here, or the next race of a cup via this.gp.grid).
+    // Players drive the kart they picked on their phone; CPUs get karts nobody picked (while there are any).
+    // A kart is how it looks and how it drives, for players and CPUs alike.
+    const picked = new Set(this.humans.map((s) => this.room.players[s].kart)), spare = shuffle(Object.keys(KARTS).filter((d) => !picked.has(d)));
+    this.designs = [0, 1, 2, 3].map((i) => (this.humans.includes(i) ? this.room.players[i]?.kart || 'classic' : spare.pop() || 'classic'));
     const grid = this.keepGrid || this.lastOrder || this.gp?.grid || shuffle([0, 1, 2, 3]);
     this.keepGrid = null; this.grid = grid;
     this.race = new RaceLogic(this.track, {
       grid, trial: this.opts.mode === 'trial',
       laps: this.opts.laps, grace: this.opts.grace, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
-      cars: this.room.players.map((p) => p?.car || 'balanced'), catchUp: !!this.opts.catchUp,
+      designs: this.designs, catchUp: !!this.opts.catchUp,
       grip: (WEATHER[this.opts.weather]?.grip || 1) * (this.track.def.theme.grip || 1), // rain, snow
     });
     this.names = this.race.karts.map((k, i) => (k.human ? this.room.players[i].name : CPU_NAMES[i]));
@@ -174,9 +178,6 @@ export class Game {
     this.hud.classList.remove('podium');
     this.itemVis?.dispose();
     this.itemVis = this.race.items ? new ItemVisuals(this.scene, this.race.items, { sparks: this.sparks, flames: this.flames, smoke: this.smoke }) : null;
-    // Players drive the kart they picked on their phone; CPUs get designs nobody picked (while there are any).
-    const picked = new Set(this.humans.map((s) => this.room.players[s].kart)), spare = shuffle(Object.keys(KARTS).filter((d) => !picked.has(d)));
-    this.designs = this.race.karts.map((k, i) => (k.human ? this.room.players[i]?.kart || 'classic' : spare.pop() || 'classic'));
     this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i], this.designs[i]));
     this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial / CPUs off: no CPU cars
     if (this.itemVis) for (const o of this.kartObjs) this.itemVis.decorate(o);
@@ -270,7 +271,7 @@ export class Game {
       el.querySelector('.vp-item').hidden = !this.race.items;
       el.querySelector('.vp-coins').hidden = !this.race.items;
       el.querySelector('.vp-name i').style.background = this.colors[slot];
-      el.querySelector('.vp-name span').textContent = `${this.names[slot]} ${CAR_TYPES[this.room.players[slot]?.car || 'balanced'].icon}`;
+      el.querySelector('.vp-name span').textContent = this.names[slot];
       this.hud.appendChild(el);
       return {
         el, pos: el.querySelector('.vp-pos'), lap: el.querySelector('.vp-lap'), speed: el.querySelector('.vp-speed'), warn: el.querySelector('.vp-warn'), msg: el.querySelector('.vp-msg'),
@@ -736,13 +737,14 @@ export class Game {
       }
     } else o.dustAcc = 0;
     // Boost item: speed trail streaming from both sidepods (long-lived, so it draws lines behind the car).
-    if (k.itemBoostT > 0 || k.starT > 0) {
+    if (k.itemBoostT > 0 || k.starT > 0 || k.tow > 0.5) { // also in a slipstream
       o.trailAcc += dt * 90;
       while (o.trailAcc >= 1) {
         o.trailAcc -= 1;
         const w = Math.random() < 0.5 ? -1 : 1;
         const [x, y, z] = at(w * 1.05, 0.45, -2.2);
         if (k.starT > 0) this.tmpColor.setHSL((performance.now() / 600 + Math.random() * 0.2) % 1, 1, 0.6);
+        else if (k.itemBoostT <= 0) this.tmpColor.setRGB(0.5, 0.5, 0.52);
         else this.tmpColor.setRGB(0.55, 0.85, 1);
         this.trail.emit(x, y, z, vx * 0.08, 0, vz * 0.08, 0.35, this.tmpColor, 0, 0.5);
       }

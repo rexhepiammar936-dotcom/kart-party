@@ -8,6 +8,8 @@ import { KART, TRACK } from './tuning.js';
 
 const wrapAngle = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
+const NORMAL = { top: 1, accel: 1, grip: 1, steer: 1 };
+
 export class Kart {
   constructor(slot) {
     this.slot = slot;
@@ -18,7 +20,8 @@ export class Kart {
     this.yawRate = 0;          // extra spin from collisions (rad/s), decays
     this.input = { steer: 0, accel: false, brake: false, drift: false };
     this.speedMul = 1;         // CPU difficulty / rubber band
-    this.car = { top: 1, accel: 1, grip: 1, steer: 1 }; // car type (CAR_TYPES), set by the race
+    this.spec = NORMAL;        // how this kart drives and its special ability (KARTS in shared/config.js), set by the race
+    this.tow = 0;              // 0..1: in the slipstream of the kart ahead (only for karts with that ability)
     this.catchUp = 1;          // catch-up bonus for players far behind (lobby option)
     this.boostT = 0;
     this.drifting = false;
@@ -88,8 +91,8 @@ export class Kart {
   }
 
   update(dt, track) {
-    const inp = this.input;
-    if (this.frozenT > 0) this.frozenT = Math.max(0, this.frozenT - dt);
+    const inp = this.input, spec = this.spec;
+    if (this.frozenT > 0) this.frozenT = Math.max(0, this.frozenT - dt * (spec.recover || 1));
     const frozen = this.frozenT > 0;     // hit by a snowball: no steering, no gas, sliding to a crawl
     const spinning = this.spinT > 0;
     let steer = spinning || frozen ? 0 : Math.max(-1, Math.min(1, inp.steer || 0));
@@ -99,9 +102,9 @@ export class Kart {
     if (this.starT > 0) this.starT = Math.max(0, this.starT - dt);
     if (this.shieldT > 0) this.shieldT = Math.max(0, this.shieldT - dt);
     if (this.magnetT > 0) this.magnetT = Math.max(0, this.magnetT - dt);
-    if (this.itemBoostT > 0) this.itemBoostT = Math.max(0, this.itemBoostT - dt);
+    if (this.itemBoostT > 0) this.itemBoostT = Math.max(0, this.itemBoostT - dt / (spec.boost || 1));
     if (spinning) {
-      this.spinT = Math.max(0, this.spinT - dt);
+      this.spinT = Math.max(0, this.spinT - dt * (spec.recover || 1));
       // Two full turns over the spin-out, easing out (visual only; the velocity is handled below).
       const f = 1 - this.spinT / this.spinDur;
       this.spinAngle = (1 - (1 - f) * (1 - f)) * Math.PI * 4;
@@ -146,7 +149,7 @@ export class Kart {
       this.driftSide += (this.driftDir - this.driftSide) * (1 - Math.exp(-KART.driftSwitchRate * dt));
       const sameWay = steer * this.driftDir;
       const settled = Math.abs(this.driftSide) > 0.6 ? 1 : 0.3; // charges slowly while swinging across
-      this.driftCharge += dt * (0.55 + 0.45 * Math.max(0, sameWay)) * settled;
+      this.driftCharge += dt * (spec.charge || 1) * (0.55 + 0.45 * Math.max(0, sameWay)) * settled;
       let lvl = 0;
       KART.miniTurbo.forEach((m, i) => { if (this.driftCharge >= m.at) lvl = i + 1; });
       if (lvl > this.driftLevel) { this.driftLevel = lvl; this.events.push('spark' + lvl); }
@@ -163,10 +166,10 @@ export class Kart {
     // ---- forward (longitudinal) ----
     // Coins add a little top speed; the star adds a bit more and ignores grass.
     const bonus = (1 + KART.coinSpeed * Math.min(this.coins, KART.maxCoins)) * (this.starT > 0 ? KART.starSpeed : 1);
-    const mul = this.speedMul * bonus * this.car.top * this.catchUp;
+    const mul = this.speedMul * bonus * spec.top * (1 + this.tow * (spec.tow || 0)) * this.catchUp;
     let maxV = KART.maxSpeed * mul;
-    if (this.boostT > 0) { this.boostT -= dt; maxV = KART.boostMaxSpeed * mul; }
-    if (this.offroad && this.boostT <= 0 && this.starT <= 0) maxV = Math.min(maxV, KART.offroadMaxSpeed);
+    if (this.boostT > 0) { this.boostT -= dt / (spec.boost || 1); maxV = KART.boostMaxSpeed * mul; }
+    if (this.offroad && this.boostT <= 0 && this.starT <= 0) maxV = Math.min(maxV, KART.offroadMaxSpeed * (spec.offroad || 1));
     const prevSpeed = this.speed;
 
     if (spinning || frozen) {
@@ -181,7 +184,7 @@ export class Kart {
     } else if (accelIn) {
       // Strong pull from low speed, tapering off near top speed; gas while rolling backwards brakes hard.
       const taper = 1 - 0.6 * Math.max(0, this.speed) / maxV;
-      this.speed += KART.accel * this.car.accel * (this.starT > 0 ? 1.3 : 1) * (this.speed < 0 ? 1.6 : taper) * dt;
+      this.speed += KART.accel * spec.accel * (this.starT > 0 ? 1.3 : 1) * (this.speed < 0 ? 1.6 : taper) * dt;
     } else {
       this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), KART.rolling * dt);
     }
@@ -199,7 +202,7 @@ export class Kart {
     else f = 1 - (1 - KART.steerHighSpeedFactor) * Math.min(1, (abs - KART.steerBestSpeed) / (KART.maxSpeed - KART.steerBestSpeed));
     let turn = steer;
     if (this.drifting) turn = this.driftSide * (KART.driftTurnBase + KART.driftTurnRange * steer * this.driftDir) * KART.driftTurnMul;
-    const dHeading = -KART.steerRate * this.car.steer * f * turn * Math.sign(this.speed || 1) * dt + this.yawRate * dt;
+    const dHeading = -KART.steerRate * spec.steer * f * turn * Math.sign(this.speed || 1) * dt + this.yawRate * dt;
     this.yawRate *= Math.exp(-KART.spinDamping * dt);
 
     // Turning keeps the world velocity (inertia); grip then pulls it back in line with the kart.
@@ -211,7 +214,7 @@ export class Kart {
     // so turning can never make the car faster than driving straight.
     const total = Math.hypot(this.speed, this.slide);
     let grip = this.drifting ? KART.gripDrift : this.offroad ? KART.gripOffroad : KART.gripRoad;
-    grip *= this.car.grip * (this.weatherGrip || 1);
+    grip *= spec.grip * (this.weatherGrip || 1);
     if (this.slipT > 0) grip *= KART.slipGrip;
     if (spinning) this.slide *= Math.exp(-KART.spinBrake * dt);
     const lostSide = this.slide * (1 - Math.exp(-grip * dt));
@@ -221,7 +224,7 @@ export class Kart {
     const fwd = Math.sqrt(Math.max(0, keepTotal * keepTotal - this.slide * this.slide));
     if (fwd > Math.abs(this.speed)) this.speed = fwd * Math.sign(this.speed || 1);
     // Cornering drag: turning scrubs a little speed (more the harder you turn).
-    this.speed -= this.speed * Math.abs(dHeading / dt) * KART.turnDrag * dt;
+    this.speed -= this.speed * Math.abs(dHeading / dt) * KART.turnDrag * (spec.scrub ?? 1) * dt;
     // Drifting: the rear swings OUT of the turn, i.e. the car slides toward the outside.
     // driftDir +1 = turning right, so the outside is the left = negative slide.
     // driftSide (not driftDir) so the slide swings across smoothly when switching sides.
@@ -317,16 +320,17 @@ export function collideKarts(karts) {
         const avx = a.vx, avz = a.vz, bvx = b.vx, bvz = b.vz;
         const vRel = (avx - bvx) * nx + (avz - bvz) * nz; // closing speed
         if (vRel <= 0) continue;
-        const jImp = (1 + KART.kartRestitution) * vRel / 2; // equal masses
-        a.setVelocity(avx - jImp * nx, avz - jImp * nz);
-        b.setVelocity(bvx + jImp * nx, bvz + jImp * nz);
+        // Heavy karts give more than they take
+        const ma = a.spec.mass || 1, mb = b.spec.mass || 1, jImp = (1 + KART.kartRestitution) * vRel / (1 / ma + 1 / mb), ja = jImp / ma, jb = jImp / mb;
+        a.setVelocity(avx - ja * nx, avz - ja * nz);
+        b.setVelocity(bvx + jb * nx, bvz + jb * nz);
         // Spin from an off-centre hit: torque = lever × impulse (2D cross); heading turns the other way.
         const spin = (k, lever, ix, iz) => {
           const lx = Math.sin(k.heading) * lever, lz = Math.cos(k.heading) * lever;
           k.yawRate += -(lx * iz - lz * ix) * KART.spinFactor;
         };
-        spin(a, ca[2], -jImp * nx, -jImp * nz);
-        spin(b, cb[2], jImp * nx, jImp * nz);
+        spin(a, ca[2], -ja * nx, -ja * nz);
+        spin(b, cb[2], jb * nx, jb * nz);
         a.impact(vRel); b.impact(vRel);
       }
     }

@@ -3,7 +3,7 @@ import '@fontsource-variable/saira/standard-italic.css';
 // TV page: lobby (room code + QR, live input bars, budget overlay) and the race.
 import qrcode from 'qrcode-generator';
 import { RoomClient } from './room-client.js';
-import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours, CAR_TYPES } from '../shared/config.js';
+import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours, KARTS } from '../shared/config.js';
 import { kartPic } from '../shared/kart-pic.js';
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
@@ -102,7 +102,7 @@ function renderPlayers() {
     s.root.classList.toggle('empty', !p);
     s.root.classList.toggle('away', !!p && !p.connected);
     s.name.textContent = p ? p.name : 'Open';
-    s.name.title = p ? `${CAR_TYPES[p.car || 'balanced']?.name} handling` : '';
+    s.name.title = p ? KARTS[p.kart]?.name : '';
     const pic = p ? `${p.kart}|${p.color}` : '';
     if (s.pic._k !== pic) { s.pic._k = pic; s.pic.innerHTML = p ? kartPic(p.kart, p.color) : ''; }
     s.swatch.style.background = p ? p.color : '#444';

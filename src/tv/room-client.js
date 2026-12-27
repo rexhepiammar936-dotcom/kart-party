@@ -118,9 +118,9 @@ export class RoomClient extends EventTarget {
         } else this.emit('banner', `Room error: ${m[1]}`);
         break;
       case 'join': {
-        const [, slot, name, color, reconnect, car, fresh, kart] = m;
+        const [, slot, name, color, reconnect, fresh, kart] = m;
         const prev = this.players[slot];
-        this.players[slot] = { name, color, car: car || 'balanced', kart: kart || 'classic', fresh: !!fresh, connected: true, input: emptyInput() };
+        this.players[slot] = { name, color, kart: kart || 'classic', fresh: !!fresh, connected: true, input: emptyInput() };
         this.emit('players');
         this.emit('join', { slot, name, reconnect: reconnect && !!prev });
         break;
@@ -134,8 +134,8 @@ export class RoomClient extends EventTarget {
         break;
       }
       case 'prof': {
-        const [, slot, name, color, car, kart] = m;
-        if (this.players[slot]) Object.assign(this.players[slot], { name, color, car: car || 'balanced', kart: kart || 'classic' });
+        const [, slot, name, color, kart] = m;
+        if (this.players[slot]) Object.assign(this.players[slot], { name, color, kart: kart || 'classic' });
         this.emit('players');
         break;
       }

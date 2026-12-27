@@ -9,7 +9,7 @@ Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflar
 ## How to play
 
 1. Open the site on the computer connected to the TV. A room code and a QR code appear.
-2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour, a kart and its handling, and taps **Join the grid**.
+2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour and a kart, and taps **Join the grid**.
 3. Turn the phone sideways. Steer by tilting it like a steering wheel (tap **Centre** to set straight ahead) or switch to **Touch** in the top bar and steer by touching the left or right of the wheel area.
 4. On the TV, choose the track, laps, CPU level and items (everything else is under **More settings**), then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
 5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. To switch the drift to the other side, keep holding DRIFT and steer firmly the other way. **Items:** drive through the floating ? boxes, then tap ITEM (above BRAKE on the phone). Hold BRAKE while tapping to throw a bomb backwards. Coins add 1% top speed each, up to 10. A player's very first race starts with a 5-second card that shows DRIFT and ITEM.
@@ -65,24 +65,18 @@ Drive through a **?** box, then tap **ITEM**. Players further back get stronger 
 * **2 players:** side by side or stacked.
 * **Sound:** effects plus an engine hum for each player's car. `M` on the TV switches sound on or off.
 
-**On the phone:** pick a colour, a kart and its handling when joining, or later in ⚙ settings; changes count from the next race.
+**On the phone:** pick a colour and a kart when joining, or later in ⚙ settings; changes count from the next race.
 
-| Kart (looks only) | Style |
-|---|---|
-| Clubman | Classic open-frame kart with the engine on show |
-| Ion | Futuristic wedge with covered wheels and twin thrusters |
-| Apex | Aerodynamic racer with a huge rear wing |
-| Duchess | 1950s racer with wire wheels and chrome pipes |
-| Boulder | Off-road monster with giant tyres and a roll cage |
-| Peanut | Small and round, with luggage on the back |
+Each kart drives differently and has one special ability. CPU racers' karts work the same way.
 
-Every kart drives the same. How it drives is the **handling** choice:
-
-| Handling | Top speed | Acceleration | Grip | Steering |
-|---|---|---|---|---|
-| ⚖️ Balanced | 100% | 100% | 100% | 100% |
-| ⚡ Speed | +6% | −6% | −20% | −8% |
-| 🎯 Grip | −5% | +8% | +30% | +12% |
+| Kart | Speed | Acceleration | Grip | Steering | Special ability |
+|---|---|---|---|---|---|
+| Clubman, good at everything | 3 | 3 | 3 | 3 | **Quick sparks:** drift boosts charge 30 % faster |
+| Ion, fast and slippery | 4 | 4 | 1 | 1 | **Long boost:** every boost lasts 30 % longer |
+| Apex, glued to the road | 2 | 2 | 5 | 4 | **Downforce:** keeps its speed in corners |
+| Duchess, fastest on straights | 5 | 1 | 2 | 1 | **Slipstream:** up to 10 % faster close behind another kart |
+| Boulder, big and heavy | 2 | 2 | 4 | 2 | **Off-road:** twice as fast on grass, shoves others aside |
+| Peanut, quick and nimble | 1 | 5 | 4 | 5 | **Bounce back:** recovers 1.5 times as fast from spins and freezes |
 
 **Every race:**
 

@@ -40,10 +40,7 @@
     <div class="pick">
       <p class="lbl">Kart</p>
       <div class="karts" id="karts" role="radiogroup" aria-label="Kart"></div>
-    </div>
-    <div class="pick">
-      <p class="lbl">Handling</p>
-      <div class="cars" id="cars" role="radiogroup" aria-label="Handling"></div>
+      <div class="kart-info" id="kartsInfo" aria-live="polite"></div>
     </div>
     <p id="roomNote" class="small note" hidden></p>
     <button id="joinBtn" class="big">Join the grid</button>
@@ -113,9 +110,8 @@
       <div class="colors" id="colorsEdit"></div>
       <p class="lbl">Kart</p>
       <div class="karts" id="kartsEdit" role="radiogroup" aria-label="Kart"></div>
-      <p class="lbl">Handling</p>
-      <div class="cars" id="carsEdit"></div>
-      <p class="small">A new kart or handling counts from the next race.</p>
+      <div class="kart-info" id="kartsEditInfo" aria-live="polite"></div>
+      <p class="small">A new kart counts from the next race.</p>
       <div class="row"><button id="calib2" class="big ghost">Centre tilt</button><button id="closeSettings" class="big">Done</button></div>
       <div class="row"><button id="leaveBtn" class="big danger">Leave room</button></div>
     </div>
