@@ -119,3 +119,4 @@ If a WebSocket can't be opened, the client calls `/api/health`, which pings the 
 * Only the TV's keyboard can pause. Physics steps simply stop, so every race timer (they all run on the race clock) stands still. Phones get `pz` at once as an event and again with every broadcast, so a phone that reconnects knows too.
 * `RaceLogic.watchStuck` / `recover` put a player's car back on the road; `RECOVERY` in `tuning.js` has the numbers. The phone sends the request as a button bit (`BTN.RESET`), the TV decides.
 * The phone remembers that its owner has seen the tutorial and says so when it connects (`tut=0/1`).
+* Lobby garage (`src/tv/garage.js`): looks only. It borrows the race's renderer (one WebGL context), stops while a race runs, draws 30 frames/s when nothing happens, and the page falls back to pictures of the karts when 3D is unavailable.

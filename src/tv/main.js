@@ -8,6 +8,8 @@ import { kartPic } from '../shared/kart-pic.js';
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
+import { TRACKS } from '../game/track.js';
+import { Garage } from './garage.js';
 import { CUPS, TRACK_INFO, cleanRaces, DEFAULT_RACES } from '../shared/results.js';
 import { createRaceEditor, racesLabel } from '../shared/race-list.js';
 import { cleanGameOpts } from '../shared/game-opts.js';
@@ -51,6 +53,28 @@ function renderCode(code) {
   $('resUrl').textContent = res.replace(/^https?:\/\//, '');
 }
 
+// ---- the garage behind it all ----
+let garage = null;
+try {
+  garage = new Garage({ holder: $('garage'), onLayout: (bays) => bays.forEach((b, i) => { // name plates under the karts
+    const st = slotEls[i]?.root.style;
+    if (st) { st.left = `${b.x}px`; st.top = `${b.y}px`; st.width = `${b.w * 0.9}px`; }
+  }) });
+  garage.steer = (i) => (room.players[i]?.connected ? room.steerValue(i) : 0);
+  garage.buttons = (i) => room.buttons(i);
+} catch (e) { console.error(e); }
+/** Draws the lobby's garage, or if this computer can't, leaves the plain lobby with pictures of the karts. */
+function showGarage() {
+  const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+  try {
+    if (!garage) throw new Error('no garage');
+    const free = () => { const tall = innerWidth < innerHeight * 1.2; garage.setFree({ l: tall ? 0 : box('.join').right, r: innerWidth, t: tall ? box('.join').bottom : 0, b: box('.racebar').top - slotEls[0].root.offsetHeight - 14 }); };
+    if (!garage.watch) { garage.watch = new ResizeObserver(free); for (const s of ['.join', '.racebar', '#app']) garage.watch.observe(document.querySelector(s)); }
+    garage.asked = opts.quality; garage.start(opts.quality); free(); garage.setTrack(TRACKS[opts.track]);
+    document.body.classList.add('has-garage');
+  } catch (e) { console.error(e); garage = null; document.body.classList.remove('has-garage'); }
+}
+
 // ---- slots ----
 const BTN_NAMES = [['ACCEL', 'Gas'], ['BRAKE', 'Brake'], ['DRIFT', 'Drift'], ['ITEM', 'Item']];
 const slotEls = [];
@@ -59,8 +83,7 @@ function buildSlots() {
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const el = document.createElement('div');
     el.className = 'slot empty';
-    el.innerHTML = `<span class="gridno" aria-hidden="true">${i + 1}</span>
-      <div class="slot-head"><div class="swatch"></div><div class="pname">Open</div><div class="pstate">Waiting…</div></div>
+    el.innerHTML = `<div class="slot-head"><div class="swatch"></div><div class="pname">Open</div><div class="pstate">Waiting…</div></div>
       <div class="steer"><div class="mid"></div><div class="raw"></div><div class="smooth"></div></div>
       <div class="btns">${BTN_NAMES.map(([k, n]) => `<span data-b="${k}">${n}</span>`).join('')}</div>
       <div class="meta">&nbsp;</div><div class="slot-kart"></div>`;
@@ -78,15 +101,16 @@ function renderPlayers() {
     const s = slotEls[i];
     s.root.classList.toggle('empty', !p);
     s.root.classList.toggle('away', !!p && !p.connected);
-    s.name.textContent = p ? `${p.name} ${CAR_TYPES[p.car || 'balanced']?.icon || ''}` : 'Open';
+    s.name.textContent = p ? p.name : 'Open';
     s.name.title = p ? `${CAR_TYPES[p.car || 'balanced']?.name} handling` : '';
     const pic = p ? `${p.kart}|${p.color}` : '';
     if (s.pic._k !== pic) { s.pic._k = pic; s.pic.innerHTML = p ? kartPic(p.kart, p.color) : ''; }
     s.swatch.style.background = p ? p.color : '#444';
     s.root.style.setProperty('--pc', p ? p.color : 'transparent');
-    s.state.textContent = !p ? (room.locked ? 'The host has locked the room' : 'Scan the code to take this place') : p.connected ? 'Ready' : 'Phone disconnected';
+    s.state.textContent = !p ? (room.locked ? 'Room is locked' : 'Scan to join') : p.connected ? 'Ready' : 'Phone disconnected';
     s.state.className = 'pstate ' + (!p ? '' : p.connected ? 'ok' : 'bad');
   });
+  garage?.sync(room.players);
 }
 
 function bar(el, v) {
@@ -171,9 +195,8 @@ function renderRaces() {
   $('racesCount').textContent = $('racesSum').textContent = racesLabel(opts.races.length);
   // The race order, shown in the race card (long lists are cut short).
   const name = (t) => TRACK_OPTS.find(([v]) => v === t)?.[1].replace(/ \(.*\)/, '') || t;
-  const show = opts.races.length > 6 ? opts.races.slice(0, 5) : opts.races;
-  $('racesPreview').innerHTML = show.map((t) => `<li>${name(t)}</li>`).join('')
-    + (show.length < opts.races.length ? `<li class="more">and ${opts.races.length - show.length} more</li>` : '');
+  const show = opts.races.length > 3 ? opts.races.slice(0, 2) : opts.races;
+  $('racesPreview').textContent = show.map(name).join(', ') + (show.length < opts.races.length ? ` and ${opts.races.length - show.length} more` : '');
 }
 function racesChanged() { store.set('kp_tv_opts', opts); renderRaces(); settingsSummary(); updateStart(); setTimeout(reportOpts); }
 function openRaces(open) { $('racesPanel').hidden = !open; $('racesBtn').setAttribute('aria-expanded', String(open)); }
@@ -193,12 +216,13 @@ function settingsSummary() {
   const parts = [];
   if (opts.mode === 'trial') parts.push('Time trial');
   else if (opts.mode !== 'single') parts.push(cupName());
+  if (opts.items === 'off') parts.push('No items');
   if (opts.weather !== 'day') parts.push($('optWeather').selectedOptions[0].textContent.replace(/ \(.*\)/, ''));
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
   if (sfx.muted) parts.push('Muted');
   if (opts.quality !== 'auto') parts.push(`${opts.quality === 'low' ? 'Low' : 'High'} graphics`);
-  $('settingsSum').textContent = parts.join(', ') || 'Mode, weather, sound and more';
+  $('settingsSum').textContent = parts.join(', ') || 'Mode, weather, sound';
   $('settingsBtn').title = parts.join(', ');
 }
 const openSettings = (open) => { $('settingsPanel').hidden = !open; $('settingsBtn').setAttribute('aria-expanded', String(open)); if (!open) settingsSummary(); };
@@ -244,13 +268,15 @@ room.addEventListener('opts', (e) => {
 });
 $('optSound').addEventListener('change', (e) => { if ((e.target.value === 'off') !== sfx.muted) sfx.toggleMute(); });
 function updateStart() {
+  garage?.setTrack(TRACKS[opts.track]);
+  if (garage?.on && garage.asked !== opts.quality) showGarage(); // graphics setting changed
   const n = room.players.filter((p) => p?.connected).length;
   const b = $('startBtn');
   b.disabled = !models || n === 0 || !!game;
   const cup = opts.mode === 'custom' ? { name: 'Custom Cup', n: opts.races.length } : CUPS[opts.mode] ? { name: CUPS[opts.mode].name, n: CUPS[opts.mode].tracks.length } : null;
   const what = cup ? `Start ${cup.name}` : opts.mode === 'trial' ? 'Start time trial' : 'Start race';
   const cpus = opts.mode === 'trial' || opts.difficulty === 'off' || n === 4 ? '' : ` and ${4 - n} CPU racer${4 - n > 1 ? 's' : ''}`;
-  const sub = !models ? '' : n === 0 ? 'Scan the code with a phone to join' : [cup && racesLabel(cup.n), `${n} player${n > 1 ? 's' : ''}${cpus}`].filter(Boolean).join(', ');
+  const sub = !models ? '' : n === 0 ? '' : [cup && racesLabel(cup.n), `${n} player${n > 1 ? 's' : ''}${cpus}`].filter(Boolean).join(', ');
   b.innerHTML = `<span>${!models ? 'Loading…' : n === 0 ? 'Waiting for players…' : what}</span>${sub ? `<small>${sub}</small>` : ''}`;
 }
 room.addEventListener('players', updateStart);
@@ -272,6 +298,7 @@ function launch(gp) {
   if (launching) return;
   launching = true;
   $('game').hidden = false;
+  garage?.stop();
   sfx.ensure(); // the Start click/Enter press allows audio
   const track = gp ? gp.tracks[gp.index] : opts.track;
   // Building a track takes a moment: show its name first, then build once that is on screen.
@@ -291,13 +318,13 @@ function launch(gp) {
         options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off', quality: opts.quality, grace: opts.grace,
           onSound: () => { $('optSound').value = sfx.muted ? 'off' : 'on'; settingsSummary(); reportOpts(); },
           weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
-        onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
+        onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); showGarage(); },
       });
       window.__kpGame = game; // handy for debugging in the browser console
     } catch (e) {
       // e.g. no WebGL: go back to the lobby and say so instead of a black screen
       console.error(e);
-      game = null; $('game').innerHTML = ''; $('game').hidden = true; room.setState('lobby');
+      game = null; $('game').innerHTML = ''; $('game').hidden = true; room.setState('lobby'); showGarage();
       alert('The race could not start on this computer. Check that hardware acceleration is on in the browser settings.');
     }
     updateStart();
@@ -307,9 +334,11 @@ function launch(gp) {
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 30)));
   setTimeout(go, 600);
 }
-loadModels().then((m) => { models = m; updateStart(); }).catch((e) => { $('startBtn').textContent = 'Could not load models'; console.error(e); });
+loadModels().then((m) => { models = m; updateStart(); if (garage) { garage.models = m; garage.sync(room.players); } }).catch((e) => { $('startBtn').textContent = 'Could not load models'; console.error(e); });
 
 buildSlots();
+await Promise.race([Promise.all(['900 20px', 'italic 900 20px'].map((f) => document.fonts.load(`${f} "Saira Variable"`))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+showGarage();
 renderPlayers();
 await loadConfig();
 room.start();

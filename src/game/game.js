@@ -41,7 +41,7 @@ const STEP = 1 / 120; // fixed physics step
 // One WebGL renderer for the whole page: browsers allow few WebGL contexts, compiled shaders are kept
 // from race to race, and shared geometry stays on the graphics card.
 let shared = null;
-function getRenderer(antialias) {
+export function getRenderer(antialias) {
   if (shared && shared.aa !== antialias) { shared.r.dispose(); shared.r.forceContextLoss(); shared = null; }
   if (!shared) {
     const r = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance' });

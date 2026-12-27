@@ -381,3 +381,8 @@ start, pause, resume, restart, reset a kart, next race, end race; the podium sti
 rooms with chosen starting settings; no sideways scrolling at 390 px.
 
 - Needs manual test by you: the page on your own phone while a real race runs.
+
+## Lobby (3D garage)
+
+- Tested (headless Chrome, software graphics): karts drive in when players join and out when they leave; six window sizes from 900x1000 to 2560x1080; custom cup; settings popup; two races and back with one WebGL context; Low graphics; the plain lobby on a computer without 3D.
+- Needs manual test by you: the look on the projector, and scanning both codes from the sofa.

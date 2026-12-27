@@ -10,53 +10,43 @@
 </head>
 <body>
   <div id="app">
-    <header class="top">
-      <h1 class="logo">Kart Party</h1>
-      <div id="conn" class="conn">Connecting…</div>
-    </header>
+    <div id="garage" class="garage" aria-hidden="true"></div>
+    <h1 class="logo">Kart Party</h1>
+    <div id="conn" class="conn">Connecting…</div>
 
-    <main class="lobby">
-      <div class="left">
-      <section class="join" aria-label="Join with your phone">
-        <p class="join-hint">Scan to join</p>
-        <div id="qr" class="qr" aria-label="QR code to join"></div>
-        <div class="code-label">Room code</div>
-        <div id="code" class="code">····</div>
-        <div id="joinUrl" class="join-url"></div>
-        <div id="urlWarn" class="warn" hidden></div>
-      </section>
-        <a id="resCard" class="results-card" href="/results" target="_blank">
-          <div id="resQr" class="res-qr" aria-label="QR code for results and records"></div>
-          <div><b>Results and records</b><span>Every race, best laps and cup winners</span><small id="resUrl"></small></div>
-        </a>
+    <section class="join" aria-label="Join with your phone">
+      <p class="join-hint">Scan to join</p>
+      <div id="qr" class="qr" aria-label="QR code to join"></div>
+      <div class="code-label">Room code</div>
+      <div id="code" class="code">····</div>
+      <div id="joinUrl" class="join-url"></div>
+      <div id="urlWarn" class="warn" hidden></div>
+    </section>
+
+    <a id="resCard" class="results-card" href="/results" target="_blank">
+      <div><b>Results and records</b><small id="resUrl"></small></div>
+      <div id="resQr" class="res-qr" aria-label="QR code for results and records"></div>
+    </a>
+
+    <section class="slots" id="slots" aria-label="Players"></section>
+
+    <section class="racebar" aria-label="Race settings">
+      <label class="field field-track"><span>Track</span><select id="optTrack"><option value="meadow">Meadow GP</option><option value="dunes">Sunset Dunes</option><option value="alpine">Alpine Twist</option><option value="woods">Autumn Woods</option><option value="volcano">Volcano Ridge</option><option value="lagoon">Lagoon Coast</option><option value="city">City Circuit</option><option value="snow">Snow Peak (icy)</option></select></label>
+      <div id="racesBox" class="field field-track races-box" hidden>
+        <span>Custom cup, <i id="racesSum"></i></span>
+        <button id="racesBtn" class="edit-races" aria-expanded="false" aria-controls="racesPanel"><b id="racesPreview"></b><em>Edit races</em></button>
       </div>
+      <label class="field"><span>Laps</span><select id="optLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+      <label class="field"><span>CPU racers</span><select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="off">Off</option></select></label>
+      <button id="settingsBtn" class="field field-btn" aria-expanded="false" aria-controls="settingsPanel"><span>More settings</span><b><i id="settingsSum"></i></b></button>
+      <button id="startBtn" class="btn start" disabled>Loading…</button>
+    </section>
 
-      <section class="grid-area" aria-label="Starting grid">
-        <div class="start-line" aria-hidden="true"></div>
-        <div class="slots" id="slots"></div>
-      </section>
-
-      <aside class="racecard" aria-label="Race settings">
-        <label class="opt field field-track"><span>Track</span><select id="optTrack"><option value="meadow">Meadow GP</option><option value="dunes">Sunset Dunes</option><option value="alpine">Alpine Twist</option><option value="woods">Autumn Woods</option><option value="volcano">Volcano Ridge</option><option value="lagoon">Lagoon Coast</option><option value="city">City Circuit</option><option value="snow">Snow Peak (icy)</option></select></label>
-        <div id="racesBox" class="field field-track races-box" hidden>
-          <span>Custom cup, <i id="racesSum"></i></span>
-          <ol id="racesPreview" class="races-preview"></ol>
-          <button id="racesBtn" class="edit-races" aria-expanded="false" aria-controls="racesPanel">✎ Edit races</button>
-        </div>
-        <div class="rc-rows">
-          <label class="opt field"><span>Laps</span><select id="optLaps"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
-          <label class="opt field"><span>CPU racers</span><select id="optDiff"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option><option value="expert">Expert</option><option value="off">Off (players only)</option></select></label>
-          <label class="opt field"><span>Items</span><select id="optItems"><option value="on">On</option><option value="off">Off</option></select></label>
-          <button id="settingsBtn" class="field field-btn" aria-expanded="false" aria-controls="settingsPanel"><span>More settings</span><b><i id="settingsSum"></i></b></button>
-        </div>
-        <button id="startBtn" class="btn start" disabled>Loading…</button>
-      </aside>
-    </main>
-
-    <footer class="bottom">
+    <div class="popups">
       <div id="settingsPanel" class="settings-panel" hidden>
         <h3>Settings</h3>
         <label class="opt">Mode <select id="optMode"><option value="single">Single race</option><option value="trial">Time trial (no CPUs, no items)</option><option value="classic">Classic Cup (3 races)</option><option value="wild">Wild Cup (3 races)</option><option value="street">Street Cup (3 races)</option><option value="tour">Grand Tour (8 races)</option><option value="custom">Custom cup (pick the races)</option></select></label>
+        <label class="opt">Items <select id="optItems"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="opt">Weather <select id="optWeather"><option value="day">Day</option><option value="sunset">Sunset</option><option value="night">Night</option><option value="rain">Rain (less grip)</option><option value="random">Random</option></select></label>
         <label class="opt">Ghost <select id="optGhost"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="opt">Catch-up <select id="optCatch"><option value="off">Off</option><option value="on">On</option></select></label>
@@ -70,8 +60,7 @@
         <div id="racesEditor" class="races-editor"></div>
         <button id="racesClose" class="btn">Done</button>
       </div>
-      <p class="hint">Up to 4 players. Empty places on the grid get CPU racers unless CPU racers are off. <a href="/results" target="_blank" class="res-link">Results and records</a></p>
-    </footer>
+    </div>
 
     <div id="game" class="game" hidden></div>
     <div id="banner" class="banner" hidden></div>
