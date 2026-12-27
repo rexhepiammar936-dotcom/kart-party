@@ -7,7 +7,7 @@ import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours , CAR_TYPES } from '../
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
-import { CUPS, cleanRaces, DEFAULT_RACES } from '../shared/results.js';
+import { CUPS, TRACK_INFO, cleanRaces, DEFAULT_RACES } from '../shared/results.js';
 import { createRaceEditor, racesLabel } from '../shared/race-list.js';
 import { cleanGameOpts } from '../shared/game-opts.js';
 
@@ -145,7 +145,7 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day' }, store.get('kp_tv_opts', {}));
+const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto' }, store.get('kp_tv_opts', {}));
 $('optMode').value = opts.mode;
 opts.races = cleanRaces(opts.races) || [...DEFAULT_RACES];
 const cupName = () => (opts.mode === 'custom' ? 'Custom Cup' : CUPS[opts.mode]?.name);
@@ -157,7 +157,7 @@ const syncMode = () => {
   if (!custom) openRaces(false);
 };
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
-$('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optSound').value = sfx.muted ? 'off' : 'on';
+$('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optQuality').value = opts.quality; $('optSound').value = sfx.muted ? 'off' : 'on';
 // ---- custom cup: race list (how many, which tracks, in what order) ----
 const TRACK_OPTS = [...$('optTrack').options].map((o) => [o.value, o.textContent]);
 const racesEd = createRaceEditor($('racesEditor'), TRACK_OPTS, (r) => { opts.races = [...r]; racesChanged(); });
@@ -179,7 +179,7 @@ addEventListener('pointerdown', (e) => { if (!$('racesPanel').hidden && !e.targe
 renderRaces();
 $('optMode').addEventListener('change', (e) => { if (e.target.value === 'custom') { openSettings(false); openRaces(true); } }); // pick the races right away
 
-for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather']]) {
+for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather'], ['optQuality', 'quality']]) {
   $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); syncMode(); updateStart(); });
 }
 syncMode();
@@ -192,6 +192,7 @@ function settingsSummary() {
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
   if (sfx.muted) parts.push('Muted');
+  if (opts.quality !== 'auto') parts.push(`${opts.quality === 'low' ? 'Low' : 'High'} graphics`);
   $('settingsSum').textContent = parts.join(', ') || 'Mode, weather, sound and more';
   $('settingsBtn').title = parts.join(', ');
 }
@@ -204,9 +205,9 @@ document.querySelectorAll('#settingsPanel select').forEach((el) => el.addEventLi
 settingsSummary();
 
 // ---- settings shared with the room / admin page ----
-const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', split: 'optSplit', sound: 'optSound' };
+const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', split: 'optSplit', sound: 'optSound', quality: 'optQuality' };
 const currentOpts = () => ({ mode: opts.mode, track: opts.track, laps: opts.laps, difficulty: opts.difficulty, items: opts.items, weather: opts.weather,
-  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, sound: sfx.muted ? 'off' : 'on', races: opts.races });
+  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, quality: opts.quality, sound: sfx.muted ? 'off' : 'on', races: opts.races });
 let lastSent = '';
 function reportOpts(force) {
   const o = currentOpts(), s = JSON.stringify(o);
@@ -244,25 +245,50 @@ room.addEventListener('players', updateStart);
 $('startBtn').addEventListener('click', startRace);
 room.addEventListener('admin', (e) => { if (e.detail === 'start' && !$('startBtn').disabled) startRace(); });
 function startRace() {
-  if (game || !models) return;
+  if (game || launching || !models) return;
   // Grand Prix: one Game per race; the cup state (which race, points) is passed from race to race.
   const def = opts.mode === 'custom' ? { name: 'Custom Cup', tracks: [...opts.races] } : CUPS[opts.mode];
   const gp = def ? { cup: opts.mode, name: def.name, tracks: def.tracks, index: 0, points: [0, 0, 0, 0] } : null;
   launch(gp);
 }
+let launching = false;
 function launch(gp) {
+  if (launching) return;
+  launching = true;
   $('game').hidden = false;
   sfx.ensure(); // the Start click/Enter press allows audio
   const track = gp ? gp.tracks[gp.index] : opts.track;
-  game = new Game({
-    container: $('game'), room, models, gp,
-    onNext: (next) => { game = null; launch(next); },
-    options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off',
-      weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
-    onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
-  });
-  window.__kpGame = game; // handy for debugging in the browser console
+  // Building a track takes a moment: show its name first, then build once that is on screen.
+  const load = document.createElement('div');
+  load.className = 'loading';
+  load.innerHTML = `<div><b></b><span>Preparing the track</span><i></i></div>`;
+  load.querySelector('b').textContent = TRACK_INFO[track]?.name || track;
+  $('game').append(load);
   updateStart();
+  const build = () => {
+    launching = false;
+    load.remove();
+    try {
+      game = new Game({
+        container: $('game'), room, models, gp,
+        onNext: (next) => { game = null; launch(next); },
+        options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off', quality: opts.quality,
+          weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
+        onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
+      });
+      window.__kpGame = game; // handy for debugging in the browser console
+    } catch (e) {
+      // e.g. no WebGL: go back to the lobby and say so instead of a black screen
+      console.error(e);
+      game = null; $('game').innerHTML = ''; $('game').hidden = true; room.setState('lobby');
+      alert('The race could not start on this computer. Check that hardware acceleration is on in the browser settings.');
+    }
+    updateStart();
+  };
+  // Two frames so the name is really painted; the timer covers a hidden tab, where frames don't run.
+  let done = false; const go = () => { if (!done) { done = true; build(); } };
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go, 30)));
+  setTimeout(go, 600);
 }
 loadModels().then((m) => { models = m; updateStart(); }).catch((e) => { $('startBtn').textContent = 'Could not load models'; console.error(e); });
 

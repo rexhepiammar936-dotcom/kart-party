@@ -13,6 +13,7 @@ export const GAME_OPTS = {
   catchUp: { label: 'Catch-up', values: { off: 'Off', on: 'On' } },
   sound: { label: 'Sound', values: { on: 'On', off: 'Off' } },
   split: { label: '2 players', values: { side: 'Side by side', stacked: 'Stacked' } },
+  quality: { label: 'Graphics', values: { auto: 'Auto', high: 'High', low: 'Low (faster)' } },
 };
 
 /** Keeps only known settings with allowed values. */

@@ -27,7 +27,7 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 /* ---- race ---- */
 .game { position: fixed; inset: 0; background: #000; z-index: 5; }
 .game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.hud-root { position: absolute; inset: 0; pointer-events: none; font-family: system-ui, "Segoe UI", sans-serif; color: #fff; }
+.hud-root { position: absolute; inset: 0; pointer-events: none; font-family: "Saira Variable", system-ui, "Segoe UI", sans-serif; color: #fff; }
 .vp { position: absolute; text-shadow: 0 0.08em 0.15em #000a, 0 0 0.4em #0008; }
 .vp-name { position: absolute; left: 0.8em; top: 0.6em; display: flex; align-items: center; gap: 0.4em; font-weight: 800; font-size: 1em; background: #0006; padding: 0.15em 0.6em 0.15em 0.3em; border-radius: 1em; }
 .vp-name i { width: 0.9em; height: 0.9em; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 0.12em #fff; }
@@ -39,9 +39,9 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .vp-warn:empty { display: none; }
 .vp-msg { position: absolute; left: 50%; top: 18%; transform: translateX(-50%) scale(.8); font-size: 2em; font-weight: 900; color: var(--accent); opacity: 0; transition: .25s; white-space: nowrap; }
 .vp-msg.show { opacity: 1; transform: translateX(-50%) scale(1); }
-.vp.cpu::after { content: 'Disconnected, CPU driving'; position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); background: #000a; padding: 0.3em 0.8em; border-radius: 0.4em; font-weight: 700; white-space: nowrap; }
+.vp.cpu::after { content: 'Disconnected, CPU driving'; position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 0.85em; z-index: 1; background: #000a; padding: 0.3em 0.8em; border-radius: 0.4em; font-weight: 700; white-space: nowrap; }
 @keyframes blink { 50% { opacity: 0.2; } }
-.spare { position: absolute; background: #141a2e; display: flex; align-items: center; justify-content: center; gap: 1.5em; }
+.spare { position: absolute; background: #24262d; display: flex; align-items: center; justify-content: center; gap: 1.5em; }
 .standings { margin: 0; padding-left: 1.6em; font-size: 1.3em; font-weight: 700; line-height: 1.7; }
 .standings i { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.4em; }
 .standings em { color: var(--muted); font-size: 0.75em; font-style: normal; }
@@ -50,7 +50,7 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .hud-center.go { color: var(--ok); }
 .hud-center.paused { background: #000c; padding: 1.5rem 3rem; border-radius: 1rem; font-size: 3rem; font-weight: 900; }
 .hud-center.paused small { display: block; font-size: 1.1rem; font-weight: 600; color: var(--muted); margin-top: .5rem; }
-.hud-center.results { background: #141a2eee; padding: 1.5rem 2.5rem; border-radius: 1.2rem; pointer-events: auto; min-width: 32rem; }
+.hud-center.results { background: #24262df2; border-top: 0.45rem solid #f6b81a; padding: 1.3rem 2.2rem 1.4rem; border-radius: 0.5rem; pointer-events: auto; min-width: 32rem; }
 .results h2 { margin: 0 0 0.8rem; font-size: 2.4rem; font-style: italic; }
 .results table { width: 100%; border-collapse: collapse; font-size: 1.4rem; }
 .results th { color: var(--muted); font-size: 0.9rem; text-align: left; padding: 0.3rem 0.6rem; }
@@ -157,3 +157,55 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 /* drift label low in the view, under the car */
 .vp.L .vp-drift, .vp.R .vp-drift { bottom: 2.3em; font-size: 1.1em; }
 
+
+/* Shown while a track is being built */
+.loading { position: absolute; inset: 0; display: grid; place-items: center; background: #1c1e23; color: #fff; text-align: center; z-index: 5; }
+.loading b { display: block; font-size: clamp(2.4rem, 7vw, 6rem); font-weight: 800; line-height: 1; }
+.loading span { display: block; margin-top: .6em; font-size: 1.3rem; opacity: .75; }
+.loading i { display: block; height: .55rem; margin: 1.6rem auto 0; width: 16rem; background: repeating-linear-gradient(90deg, #f6b81a 0 1rem, #34373f 1rem 2rem); animation: loadrun .5s linear infinite; }
+@keyframes loadrun { to { background-position: 2rem 0; } }
+
+/* ---- race HUD v3: same look as the lobby (asphalt, amber, slanted numbers) ---- */
+.vp { overflow: hidden; }
+.split .vp { box-shadow: inset 0 0 0 0.2em var(--pc); } /* your colour frames your view */
+.vp.L .vp-fx, .vp.R .vp-fx { top: 7.5em; }
+.vp::before { content: ''; position: absolute; inset: auto 0 0 0; height: 5.2em; background: linear-gradient(#0000, #0009); } /* keeps the bottom row readable on snow and sand */
+.vp > * { z-index: 1; }
+.vp-name { background: #24262dd9; border-radius: 0.3em; font-weight: 750; }
+.vp-item-icon { background: #24262db3; border-radius: 0.28em; border: 0.09em dashed #ffffff40; }
+.vp-item.has .vp-item-icon { background: #24262de6; border: 0.1em solid #f6b81a; }
+.vp-item.rolling .vp-item-icon { background: #24262de6; border-style: solid; }
+.vp-item-name { background: #f6b81a; color: #1f2024; text-shadow: none; border-radius: 0.2em; padding: 0 0.4em; width: max-content; margin: 0.3em auto 0; font-weight: 800; }
+.vp-item-name:empty { display: none; }
+.vp-fx { background: #24262dd9; border-radius: 0.3em; }
+.vp-fx-bar { border-radius: 0.1em; height: 0.5em; }
+.vp-fx.fx-frozen .vp-fx-bar i { background: #9fe3ff; }
+.vp-pos { font-weight: 850; }
+.vp-pos[data-p="1"] { color: #ffd34a; }
+.vp-drift { display: none; justify-items: center; gap: 0.15em; }
+.vp-drift.on { display: grid; }
+.vp-drift span { width: 5.6em; height: 0.3em; background: #0008; transform: skewX(-18deg); overflow: hidden; }
+.vp-drift i { display: block; height: 100%; width: 0; background: currentColor; }
+.vp-msg { font-style: italic; font-weight: 850; }
+.vp-warn { background: #d8322a; color: #fff; text-shadow: none; padding: 0.05em 0.5em; border-radius: 0.15em; font-size: 2em; }
+/* boost: faint speed lines at the edges of that player's view only */
+.vp-rush { position: absolute; inset: -20%; z-index: 0; opacity: 0; transition: opacity .25s; pointer-events: none;
+  background: repeating-conic-gradient(from 3deg, #fff0 0 5deg, #ffffff38 5.6deg 6.1deg, #fff0 6.8deg 11deg, #ffffff24 11.4deg 11.8deg, #fff0 12.3deg 17deg);
+  -webkit-mask: radial-gradient(closest-side, #0000 62%, #000 100%); mask: radial-gradient(closest-side, #0000 62%, #000 100%); }
+.vp.rush .vp-rush { opacity: 1; animation: rush .16s steps(2) infinite; }
+@keyframes rush { to { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .vp.rush .vp-rush { animation: none; opacity: .5; } }
+.hud-center.big { font-weight: 850; -webkit-text-stroke: 0.02em #0006; }
+.hud-center.paused { background: #24262df2; border-radius: 0.5rem; border-top: 0.45rem solid #f6b81a; }
+.hud-toast { background: #24262df2; border-radius: 0.3rem; }
+.hud-center.intro { text-transform: none; font-weight: 850; }
+.results h2 { font-weight: 800; }
+.results tr[data-slot]:nth-child(2) td { background: #f6b81a22; }
+.results td:first-child { font-style: italic; font-weight: 800; }
+.results .badge { border-radius: 0.2em; }
+.hud-root, .loading { --muted: #a9abb3; }
+.hud-center.results.cup { min-width: 0; width: min(54vw, 60rem); padding: 1.1rem 1.4rem 1.2rem; }
+.results.cup table { font-size: clamp(0.95rem, 1.25vw, 1.4rem); }
+.results.cup td, .results.cup th { padding: 0.4rem 0.35rem; }
+.results.cup h2 { font-size: clamp(1.5rem, 2.4vw, 2.4rem); }
+.cup-cols { gap: 1.2rem; }
