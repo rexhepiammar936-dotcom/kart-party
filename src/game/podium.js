@@ -181,14 +181,15 @@ export class Podium {
     }
   }
 
-  draw(renderer, dt, W, H) {
+  /** @param free the share of the screen left of the results card */
+  draw(renderer, dt, W, H, free = 0.5) {
     this.t += dt;
     const t = this.t;
     // Camera: frames the stage in the left part of the screen (the results card is on the right),
     // with a slow drift.
     const cam = this.camera;
     cam.aspect = W / H; cam.updateProjectionMatrix();
-    const halfW = 22 / 0.5 / 2;                              // the stage with a margin (x -12..10) fills the left half
+    const halfW = 22 / Math.max(0.36, Math.min(0.6, free)) / 2; // the stage with a margin (x -12..10) fills the free part
     const dist = halfW / (Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 2;
     const sway = Math.sin(t * 0.35) * 1.5;
     const lookX = -12 + halfW;

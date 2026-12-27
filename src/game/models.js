@@ -1,17 +1,18 @@
 // Loads the Kenney Racing Kit models (CC0) used by the game.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeColored } from './static-batch.js';
 
-// Kenney Racing Kit (CC0): only trees and light posts are still used, for the scenery further out.
-export const MODEL_NAMES = ['treeLarge', 'treeSmall', 'lightPostLarge'];
+// Kenney Racing Kit (CC0): only the light posts are still used (plants are made in scenery.js).
+export const MODEL_NAMES = ['lightPostLarge'];
 // City Circuit: towers and street props from 3dassets.dev "Arcology Towers and Skyways" (CC0).
 const ARC_BASE = '/models/arcology/';
 export const ARC_MODELS = ['atrium-section', 'bollard-row', 'canopy-shelter', 'corner-tower-section', 'crown-landing-deck', 'crown-mast', 'fusion-vent-stack', 'mechanical-floor', 'plaza-kiosk', 'podium-base', 'residential-section', 'service-core-shaft', 'setback-transition', 'signage-pylon-holographic', 'skybridge-straight-span', 'slim-spire-section', 'terraced-garden-section', 'vertical-wind-turbine', 'water-column'];
 // 3dassets.dev "Formula Race Cars and Grand Prix Circuit" (CC0): track pieces, props and the car.
 export const GP_MODELS = [
   'straight-10m', 'straight-20m', 'start-finish-straight', 'corner-90', 'corner-45', 'hairpin-180',
-  'grandstand-straight', 'pit-garage-bay', 'start-light-gantry', 'tyre-wall-straight', 'marshal-hut', 'media-tower',
-  'hospitality-tent', 'distance-board', 'timing-screen', 'broadcast-camera-crane', 'paddock-motorhome', 'podium', 'energy-barrier',
+  'grandstand-straight', 'pit-garage-bay', 'start-light-gantry', 'marshal-hut', 'media-tower',
+  'hospitality-tent', 'distance-board', 'timing-screen', 'broadcast-camera-crane', 'paddock-motorhome', 'podium',
 ];
 
 const BASE = '/models/racing-kit/';
@@ -37,73 +38,98 @@ export function loadModels(onProgress) {
   return cache;
 }
 
-/** One InstancedMesh per mesh in the model, so N copies cost one draw call per material. */
-export function instanced(model, matrices, { scale = 1, keepOrigin = false } = {}) {
-  const group = new THREE.Group();
-  model.updateMatrixWorld(true);
-  // Kenney models have their origin at a corner: centre them on X/Z, keep the base at y = 0.
-  const box = new THREE.Box3().setFromObject(model);
-  const c = box.getCenter(new THREE.Vector3());
-  // (keepOrigin: models that are already centred on their own stacking point, like the city tower sections)
-  const s = new THREE.Matrix4().makeScale(scale, scale, scale).multiply(keepOrigin ? new THREE.Matrix4() : new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    const im = new THREE.InstancedMesh(o.geometry, o.material, matrices.length);
-    const local = new THREE.Matrix4().multiplyMatrices(s, o.matrixWorld);
-    matrices.forEach((m, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(m, local)));
-    im.instanceMatrix.needsUpdate = true;
-    im.frustumCulled = false;
-    group.add(im);
-  });
-  return group;
-}
-
 // The racer is used at real size (5.4 m), matching the real-size track pieces (12 m road).
 export const CAR_SCALE = 1;
 export const WHEEL_RADIUS = 0.36 * CAR_SCALE;
 // The racer's nose points along +Z (stated on its asset page), our forward direction.
 export const KART_MODEL_YAW = 0;
 
-/**
- * A player's car: the high-nose racer with its 'paint' bodywork in the player's colour.
- * Wheels spin (rotation.x) and the front ones steer (rotation.y); for models without wheel groups,
- * the wheel parts are regrouped under a pivot at the wheel centre. Returns a Group with userData.wheels.
- */
-export function makeKartModel(models, color, carType = 'balanced') {
+/** The car's parts as loaded: clones the model and finds (or makes) one pivot per wheel. */
+function carParts(models, carType) {
   const car = (models['racer_' + carType] || models.racer).clone(true);
   car.position.set(0, 0, 0);
-  car.traverse((o) => {
-    if (!o.isMesh) return;
-    o.material = o.material.clone();
-    if (o.material.name === 'paint') o.material.color.set(color);
-  });
   const wheels = {};
-  for (const w of ['front-left', 'front-right', 'rear-left', 'rear-right']) {
+  for (const w of WHEELS) {
     // The high-nose racer already groups each wheel under a node at the wheel centre.
     const group = car.getObjectByName('wheel-' + w);
-    if (group && !group.isMesh) { group.rotation.order = 'YXZ'; wheels[w] = group; continue; }
+    if (group && !group.isMesh) { wheels[w] = group; continue; }
     const parts = [];
     car.traverse((o) => { if (o.name.includes('/wheel-' + w + '/')) parts.push(o); });
     if (!parts.length) continue;
     const rubber = parts.find((o) => o.name.endsWith('/rubber')) || parts[0];
     const pivot = new THREE.Group();
-    pivot.name = 'pivot-' + w;
-    pivot.rotation.order = 'YXZ'; // steer around Y first, then spin around the axle
-    pivot.position.set(rubber.position.x, rubber.position.y, rubber.position.z);
-    const parent = rubber.parent;
-    parent.add(pivot);
-    for (const p of parts) {
-      p.position.sub(pivot.position);
-      pivot.add(p); // re-parent (removes it from its old parent)
-    }
+    pivot.position.copy(rubber.position);
+    rubber.parent.add(pivot);
+    for (const p of parts) { p.position.sub(pivot.position); pivot.add(p); }
     wheels[w] = pivot;
   }
   const holder = new THREE.Group();
-  holder.add(car);
-  holder.scale.setScalar(CAR_SCALE);
-  holder.rotation.y = KART_MODEL_YAW;
-  const root = new THREE.Group();
-  root.add(holder);
-  root.userData.wheels = wheels;
+  holder.add(car); holder.scale.setScalar(CAR_SCALE); holder.rotation.y = KART_MODEL_YAW;
+  holder.updateMatrixWorld(true);
+  return { holder, wheels };
+}
+const WHEELS = ['front-left', 'front-right', 'rear-left', 'rear-right'];
+
+// Merged geometry per car type, made once and shared by every car of every race: the ~27 meshes of a
+// model become 4 body parts (paint, metal, matte, glass) and 1 mesh per wheel.
+const protoCache = {};
+function carProto(models, carType) {
+  if (protoCache[carType]) return protoCache[carType];
+  const { holder, wheels } = carParts(models, carType);
+  const isWheel = new Map();
+  for (const [w, node] of Object.entries(wheels)) node.traverse((o) => isWheel.set(o, w));
+  const body = { paint: [], metal: [], matte: [], glass: [] }, wheel = {}, white = new THREE.Color(1, 1, 1);
+  const box = new THREE.Box3();
+  holder.traverse((o) => {
+    if (!o.isMesh) return;
+    const w = isWheel.get(o), name = o.material.name;
+    if (w) {
+      const c = new THREE.Vector3().setFromMatrixPosition(wheels[w].matrixWorld);
+      const e = (wheel[w] ||= { pos: c, items: [] });
+      e.items.push({ geo: o.geometry, matrix: new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z).multiply(o.matrixWorld), color: name === 'rubber' ? TYRE : name === 'alloy' ? RIM : o.material.color });
+    } else {
+      const cls = name === 'paint' ? 'paint' : name === 'glass' ? 'glass' : name === 'steel' || name === 'alloy' ? 'metal' : 'matte';
+      body[cls].push({ geo: o.geometry, matrix: o.matrixWorld.clone(), color: cls === 'paint' ? white : o.material.color });
+      box.expandByObject(o);
+    }
+  });
+  const proto = { body: {}, wheel: {}, box };
+  for (const [k, items] of Object.entries(body)) if (items.length) proto.body[k] = mergeColored(items);
+  for (const [w, e] of Object.entries(wheel)) proto.wheel[w] = { pos: e.pos, geo: mergeColored(e.items) };
+  return (protoCache[carType] = proto);
+}
+const TYRE = new THREE.Color(0x1a1a1d), RIM = new THREE.Color(0xd8dde2);
+const lightGeo = new THREE.BoxGeometry(0.34, 0.1, 0.06);
+
+/**
+ * A player's car in the player's colour. Returns a Group with userData {wheels, chassis, brake, mats}:
+ * the chassis leans and dips on its suspension while the wheels stay on the road, wheels spin
+ * (rotation.x) and the front ones steer (rotation.y), and `brake` is the tail light's material.
+ */
+export function makeKartModel(models, color, carType = 'balanced') {
+  const type = models['racer_' + carType] ? carType : 'balanced';
+  const proto = carProto(models, type);
+  const mats = {
+    paint: new THREE.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.25, vertexColors: true }),
+    metal: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.75, vertexColors: true }),
+    matte: new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, vertexColors: true }),
+    glass: new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.6, vertexColors: true }),
+  };
+  mats.paint.emissive.set(color); mats.paint.emissiveIntensity = 0.1; // keeps the player's colour readable in shade
+  const root = new THREE.Group(), chassis = new THREE.Group(), wheels = {};
+  root.add(chassis);
+  for (const [k, geo] of Object.entries(proto.body)) { const m = new THREE.Mesh(geo, mats[k]); m.receiveShadow = true; chassis.add(m); }
+  for (const [w, { pos, geo }] of Object.entries(proto.wheel)) {
+    const m = new THREE.Mesh(geo, mats.matte);
+    m.position.copy(pos); m.rotation.order = 'YXZ'; // steer around Y first, then spin around the axle
+    root.add(m); wheels[w] = m;
+  }
+  const brake = new THREE.MeshBasicMaterial({ color: 0x4a0806 });
+  const light = new THREE.Mesh(lightGeo, brake);
+  light.position.set(0, 0.42, proto.box.min.z - 0.01);
+  chassis.add(light);
+  root.userData = { wheels, chassis, brake, mats };
   return root;
 }
+/** Frees a car's own materials (its geometry is shared and stays). */
+export function disposeKartModel(root) { for (const m of Object.values(root.userData.mats || {})) m.dispose(); root.userData.brake?.dispose(); }

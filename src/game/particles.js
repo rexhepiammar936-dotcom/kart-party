@@ -69,6 +69,7 @@ export class Particles {
     this.drag = new Float32Array(max);
     this.next = 0;
     this.live = 0;
+    this.top = 0;                          // slots used so far (nothing above it was ever filled)
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     geo.setAttribute('pcolor', new THREE.BufferAttribute(this.col, 3));
@@ -89,6 +90,8 @@ export class Particles {
   emit(x, y, z, vx, vy, vz, life, color, gravity = 9.8, size = 0, drag = 0) {
     const i = this.next;
     this.next = (this.next + 1) % this.max;
+    if (i >= this.top) this.top = i + 1;
+    this.live++;
     const i3 = i * 3;
     this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z;
     this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
@@ -100,8 +103,10 @@ export class Particles {
   }
 
   update(dt) {
+    // Nothing alive: no maths, no upload, no draw call. Slots start again from 0, so buffers stay short.
+    if (!this.live) { this.points.visible = false; this.next = this.top = 0; return; }
     let live = 0;
-    for (let i = 0; i < this.max; i++) {
+    for (let i = 0; i < this.top; i++) {
       if (this.life[i] <= 0) continue;
       const i3 = i * 3;
       this.life[i] -= dt;
@@ -117,7 +122,10 @@ export class Particles {
       this.psize[i] = this.base[i] * (1 + this.grow * (1 - f));
     }
     this.live = live;
+    this.points.visible = live > 0;
+    this.geo.setDrawRange(0, this.top);
     const a = this.geo.attributes;
+    for (const n in a) { a[n].clearUpdateRanges(); a[n].addUpdateRange(0, this.top * a[n].itemSize); }
     a.position.needsUpdate = a.pcolor.needsUpdate = a.palpha.needsUpdate = a.psize.needsUpdate = true;
   }
 
@@ -147,7 +155,8 @@ export class SkidMarks {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
-    this.dirty = false;
+    this.used = 0;
+    geo.setDrawRange(0, 0);
   }
 
   /** Add one segment from (x0,z0) to (x1,z1) at height y, width w. */
@@ -160,10 +169,11 @@ export class SkidMarks {
     const p = this.pos;
     const v = [x0 - nx, z0 - nz, x0 + nx, z0 + nz, x1 + nx, z1 + nz, x0 - nx, z0 - nz, x1 + nx, z1 + nz, x1 - nx, z1 - nz];
     for (let j = 0; j < 6; j++) { p[o + j * 3] = v[j * 2]; p[o + j * 3 + 1] = y; p[o + j * 3 + 2] = v[j * 2 + 1]; }
-    this.dirty = true;
+    const a = this.geo.attributes.position;
+    a.addUpdateRange(o, 18); a.needsUpdate = true;     // send only the new quad to the graphics card
+    this.used = Math.max(this.used, this.next || this.max);
+    this.geo.setDrawRange(0, this.used * 6);
   }
-
-  update() { if (this.dirty) { this.geo.attributes.position.needsUpdate = true; this.dirty = false; } }
 
   dispose() { this.mesh.parent?.remove(this.mesh); this.geo.dispose(); this.mesh.material.dispose(); }
 }

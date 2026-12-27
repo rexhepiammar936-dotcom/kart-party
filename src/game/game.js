@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { TrackPath, TRACKS } from './track.js';
 import { RaceLogic } from './race-logic.js';
 import { buildTrackScene } from './track-mesh.js';
-import { makeKartModel, WHEEL_RADIUS } from './models.js';
-import { KART, RACE, GHOST_DT } from './tuning.js';
+import { makeKartModel, disposeKartModel, WHEEL_RADIUS } from './models.js';
+import { KART, RACE, GHOST_DT, CAMERA, QUALITY } from './tuning.js';
 import { Particles, SkidMarks } from './particles.js';
 import { ItemVisuals } from './item-visuals.js';
 import { ItemSystem, ITEM_DEFS, ROLL_IDS } from './items.js';
@@ -15,7 +15,8 @@ import { TRACK_INFO, pointsFor } from '../shared/results.js';
 
 /** One sound player for the whole page (browsers limit audio contexts). */
 export const sfx = new Sfx();
-const ITEM_SOUND = { turbo3: 'boost', turbo2: 'boost', turbo1: 'boost', snowball: 'shieldOn', mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
+const ITEM_SOUND = { turbo3: 'boost', turbo2: 'boost', turbo1: 'boost', snowball: 'throw', mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
+const HIT_SOUND = { oil: 'slip', banana: 'spin', snowball: 'freeze' };
 import { BTN, PLAYER_COLORS , CAR_TYPES } from '../shared/config.js';
 import { layoutViewports } from './game-layout.js';
 export { layoutViewports };
@@ -30,6 +31,25 @@ const CPU_COLORS = ['#f07e1f', '#a24be0', '#1fc4c4', '#e84aa6'];
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
 const fmtLap = (t) => (t == null || t < 0 ? '0:00.0' : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
 const fmtTime = (t) => (t == null ? '—' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`);
+
+const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const STEP = 1 / 120; // fixed physics step
+
+// One WebGL renderer for the whole page: browsers allow few WebGL contexts, compiled shaders are kept
+// from race to race, and shared geometry stays on the graphics card.
+let shared = null;
+function getRenderer(antialias) {
+  if (shared && shared.aa !== antialias) { shared.r.dispose(); shared.r.forceContextLoss(); shared = null; }
+  if (!shared) {
+    const r = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance' });
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.autoUpdate = false; // the sun's shadows are drawn once per race (see atmosphere.js)
+    r.domElement.className = 'game-canvas';
+    shared = { r, aa: antialias };
+  }
+  return shared.r;
+}
 
 export class Game {
   constructor({ container, room, models, options, onExit, gp = null, onNext = null }) {
@@ -48,12 +68,13 @@ export class Game {
     this.fpsT = performance.now();
     this.bumpCooldown = [0, 0, 0, 0];
 
-    // Renderer
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Renderer. `quality`: high/low are fixed, auto starts high and lowers the resolution when it can't keep up.
+    this.q = QUALITY[options.quality] || QUALITY.auto;
+    this.renderer = getRenderer(this.q.antialias);
+    this.renderer.shadowMap.enabled = this.q.shadows;
     this.renderer.setClearColor(sky);
     container.appendChild(this.renderer.domElement);
-    this.renderer.domElement.className = 'game-canvas';
+    this.dyn = { scale: 1, t: 0, n: 0, hold: 3, wait: QUALITY.raiseAfter };
 
     // Scene
     this.scene = new THREE.Scene();
@@ -64,7 +85,7 @@ export class Game {
     sun.position.set(60, 120, 40);
     this.sun = sun;
     this.scene.add(sun);
-    this.trackRoot = buildTrackScene(this.track, models);
+    this.trackRoot = buildTrackScene(this.track, models, { id: options.track, weather: options.weather || 'day' });
     {
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let i = 0; i < this.track.n; i += 8) { x0 = Math.min(x0, this.track.x[i]); x1 = Math.max(x1, this.track.x[i]); z0 = Math.min(z0, this.track.z[i]); z1 = Math.max(z1, this.track.z[i]); }
@@ -73,7 +94,7 @@ export class Game {
     }
     this.scene.add(this.trackRoot);
     this.atmo = new Atmosphere({ scene: this.scene, renderer: this.renderer, hemi: this.hemi, sun, track: this.track, trackRoot: this.trackRoot,
-      weather: options.weather || 'day', theme: this.track.def.theme });
+      weather: options.weather || 'day', theme: this.track.def.theme, trackId: options.track, shadows: this.q.shadows });
     this.sparks = new Particles(this.scene, 2400, 0.42);   // drift sparks, item bursts
     this.flames = new Particles(this.scene, 1400, 0.9);    // boost flames, rocket exhaust, explosions
     this.smoke = new Particles(this.scene, 900, 1.1, { additive: false, grow: 2.2, alpha: 0.5, floor: 0.2 }); // tyre smoke, explosion smoke
@@ -82,13 +103,15 @@ export class Game {
     this.pointSystems = [this.sparks, this.flames, this.smoke, this.trail];
     this.tmpColor = new THREE.Color();
 
-    // Blob shadow texture
-    const sc = document.createElement('canvas'); sc.width = sc.height = 64;
+    // Shared by every car: the soft shadow underneath and the exhaust flames
+    const sc = document.createElement('canvas'); sc.width = 64; sc.height = 128;
     const sg = sc.getContext('2d');
-    const grd = sg.createRadialGradient(32, 32, 4, 32, 32, 32);
-    grd.addColorStop(0, 'rgba(0,0,0,0.55)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-    sg.fillStyle = grd; sg.fillRect(0, 0, 64, 64);
+    sg.filter = 'blur(7px)'; sg.fillStyle = 'rgba(0,0,0,0.8)';
+    sg.fillRect(20, 16, 24, 96); sg.fillRect(12, 24, 40, 22); sg.fillRect(11, 82, 42, 24); // body and the two axles
     this.shadowTex = new THREE.CanvasTexture(sc);
+    this.shadowGeo = new THREE.PlaneGeometry(3.2, 7).rotateX(-Math.PI / 2);
+    this.shadowMat = new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    this.flameGeo = new THREE.ConeGeometry(0.3, 1.25, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.62);
 
     // HUD root
     this.hud = document.createElement('div');
@@ -112,6 +135,7 @@ export class Game {
     room.addEventListener('leave', this.onRoomLeave);
     room.addEventListener('buttons', this.onRoomButtons);
 
+    this.tapped = [0, 0, 0, 0];
     this.start();
     this.last = performance.now();
     this.acc = 0;
@@ -137,7 +161,7 @@ export class Game {
     // Avoid a CPU sharing a colour with a human.
     this.colors = this.colors.map((c, i) => (!this.race.karts[i].human && this.colors.some((h, j) => j !== i && this.race.karts[j].human && h === c) ? PLAYER_COLORS[(i + 4) % 8] : c));
 
-    if (this.kartObjs) for (const o of this.kartObjs) o.root.parent?.remove(o.root);
+    this.disposeKarts();
     this.podiumOn = false;
     this.hud.classList.remove('podium');
     this.itemVis?.dispose();
@@ -145,12 +169,16 @@ export class Game {
     this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i], k.human ? this.room.players[i]?.car : 'balanced'));
     this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial / CPUs off: no CPU cars
     if (this.itemVis) for (const o of this.kartObjs) this.itemVis.decorate(o);
-    this.atmo.addHeadlights(this.kartObjs);
     this.introT = this.introDur = INTRO_SECONDS; // camera fly-over before the countdown
     this.lastItemSent = [null, null, null, null];
-    this.cameras = this.humans.map(() => new THREE.PerspectiveCamera(68, 1, 0.3, 600));
+    this.cameras = this.humans.map(() => new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.4, this.atmo.w.fog[1] + 60)); // nothing is visible past the fog
+    this.tapped.fill(0);
+    this.shake = this.humans.map(() => 0);
+    this.acc = 0;
+    this.snap();
     this.buildHud();
     this.resize();
+    this.renderer.compile(this.scene, this.cameras[0] || new THREE.PerspectiveCamera()); // no shader hiccups in the race
     this.lastCd = null;
     this.results = null;
     this.paused = false;
@@ -165,29 +193,57 @@ export class Game {
     const root = new THREE.Group();
     const body = makeKartModel(this.models, color, carType || 'balanced');
     root.add(body);
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 6.6), new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false }));
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.06;
+    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
+    shadow.position.y = 0.025;
     root.add(shadow);
-    // Boost flame (drift sparks are particles, see emitEffects).
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.8, 8), new THREE.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
-    flame.rotation.x = -Math.PI / 2;
-    flame.position.set(0, 0.55, -3.0); // behind the gearbox
+    // Exhaust flame: a coloured cone with a white-hot one inside (drift sparks are particles, see emitEffects)
+    const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const flame = new THREE.Group(), outer = new THREE.Mesh(this.flameGeo, glow(0xff8a1e, 0.8)), core = new THREE.Mesh(this.flameGeo, glow(0xfff2c8, 0.95));
+    core.scale.set(0.5, 0.5, 0.6);
+    flame.add(outer, core);
+    flame.position.set(0, 0.55, -2.35); // behind the gearbox
+    flame.visible = false;
     root.add(flame);
     this.scene.add(root);
-    return { root, body, flame, wheels: body.userData.wheels, spin: 0, sparkAcc: 0, flameAcc: 0, smokeAcc: 0, trailAcc: 0, skid: [null, null], fov: 68 };
+    const { wheels, chassis, brake } = body.userData;
+    return { root, body, chassis, brake, flame, flameMats: [outer.material, core.material], wheels, spin: 0, steer: 0, bounce: 0, bounceV: 0, sparkAcc: 0, flameAcc: 0, smokeAcc: 0, trailAcc: 0, dustAcc: 0, skid: [null, null], fov: CAMERA.fov,
+      v: { x: 0, y: 0, z: 0, heading: 0, yaw: 0, hop: 0 } }; // v = the smoothed position that is drawn (see interpolate)
+  }
+
+  disposeKarts() {
+    for (const o of this.kartObjs || []) { o.root.parent?.remove(o.root); disposeKartModel(o.body); for (const m of o.flameMats) m.dispose(); }
+    this.kartObjs = null;
+  }
+
+  // ---- drawing between physics steps ----
+  // Physics runs at a fixed 120 steps/s, the screen at whatever it can do. Cars and projectiles are drawn
+  // between their last two steps, so movement is even at any frame rate. Physics itself is untouched.
+  snap() {
+    for (const k of this.race.karts) { const p = (k.prev ||= {}); p.x = k.x; p.y = k.y; p.z = k.z; p.heading = k.heading; p.yaw = k.visYaw; p.hop = k.hop; }
+    if (this.race.items) for (const o of this.race.items.objects) { o.px = o.x; o.py = o.y; o.pz = o.z; }
+  }
+
+  interpolate(a) {
+    this.race.karts.forEach((k, i) => {
+      const v = this.kartObjs[i].v, p = k.prev;
+      if (!p || Math.abs(k.x - p.x) + Math.abs(k.z - p.z) > 4) { v.x = k.x; v.y = k.y; v.z = k.z; v.heading = k.heading; v.yaw = k.visYaw; v.hop = k.hop; return; } // respawned
+      v.x = p.x + (k.x - p.x) * a; v.y = p.y + (k.y - p.y) * a; v.z = p.z + (k.z - p.z) * a;
+      v.heading = p.heading + wrap(k.heading - p.heading) * a; v.yaw = p.yaw + wrap(k.visYaw - p.yaw) * a; v.hop = p.hop + (k.hop - p.hop) * a;
+    });
   }
 
   buildHud() {
     for (const el of this.hud.querySelectorAll('.vp, .spare')) el.remove();
+    this.hud.classList.toggle('split', this.humans.length > 1);
     this.vpEls = this.humans.map((slot) => {
       const el = document.createElement('div');
       el.className = 'vp';
-      el.innerHTML = `<div class="vp-name"><i></i><span></span></div><div class="vp-pos"></div><div class="vp-lap"></div>
+      el.style.setProperty('--pc', this.colors[slot]);
+      el.innerHTML = `<div class="vp-rush"></div><div class="vp-name"><i></i><span></span></div><div class="vp-pos"></div><div class="vp-lap"></div>
         <div class="vp-speed"></div><div class="vp-warn"></div><div class="vp-msg"></div>
         <div class="vp-item"><div class="vp-item-icon"></div><div class="vp-item-name"></div></div>
         <div class="vp-fx"><span class="vp-fx-icon"></span><span class="vp-fx-bar"><i></i></span></div>
-        <div class="vp-coins"><i></i><span>0</span></div><div class="vp-drift"></div>
+        <div class="vp-coins"><i></i><span>0</span></div><div class="vp-drift"><b></b><span><i></i></span></div>
         <div class="vp-time"><b></b><span></span></div><canvas class="vp-map"></canvas>`;
       el.querySelector('.vp-item').hidden = !this.race.items;
       el.querySelector('.vp-coins').hidden = !this.race.items;
@@ -198,7 +254,7 @@ export class Game {
         el, pos: el.querySelector('.vp-pos'), lap: el.querySelector('.vp-lap'), speed: el.querySelector('.vp-speed'), warn: el.querySelector('.vp-warn'), msg: el.querySelector('.vp-msg'),
         item: el.querySelector('.vp-item'), itemIcon: el.querySelector('.vp-item-icon'), itemName: el.querySelector('.vp-item-name'),
         fx: el.querySelector('.vp-fx'), fxIcon: el.querySelector('.vp-fx-icon'), fxBar: el.querySelector('.vp-fx-bar i'),
-        coins: el.querySelector('.vp-coins span'), drift: el.querySelector('.vp-drift'), cache: {},
+        coins: el.querySelector('.vp-coins span'), drift: el.querySelector('.vp-drift'), driftText: el.querySelector('.vp-drift b'), driftBar: el.querySelector('.vp-drift i'), cache: {},
         time: el.querySelector('.vp-time b'), best: el.querySelector('.vp-time span'), map: el.querySelector('.vp-map'),
       };
     });
@@ -223,8 +279,7 @@ export class Game {
 
   resize() {
     const W = this.container.clientWidth, H = this.container.clientHeight;
-    const scale = this.opts.renderScale || 1;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * scale);
+    this.setResolution();
     this.renderer.setSize(W, H);
     this.layout = layoutViewports(this.humans.length, W, H, this.opts.stacked);
     this.layout.views.forEach((v, i) => {
@@ -264,8 +319,35 @@ export class Game {
     }
   }
 
+  setResolution() { this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * this.q.scale * (this.opts.renderScale || 1) * this.dyn.scale); }
+
+  /**
+   * Auto quality: if the computer can't hold about 60 frames/s, draw at a lower resolution; go back up in
+   * small steps when it has been smooth for a while (and wait longer each time that didn't work out).
+   */
+  watchSpeed(dt) {
+    const d = this.dyn;
+    if (!this.q.auto || this.paused || document.hidden || dt > 0.09) return;
+    if (d.hold > 0) { d.hold -= dt; return; }
+    d.t += dt; d.n++;
+    if (d.t < 1.5) return;
+    const fps = d.n / d.t; d.t = d.n = 0;
+    if (fps < QUALITY.lowerBelow && d.scale > QUALITY.minScale) {
+      if (d.raised) { d.wait = Math.min(120, d.wait * 2); d.raised = false; }
+      d.scale = Math.max(QUALITY.minScale, d.scale * Math.max(0.8, Math.sqrt(fps / 60))); d.good = 0;
+    } else if (fps > QUALITY.raiseAbove && d.scale < 1) {
+      d.good = (d.good || 0) + 1.5;
+      if (d.good < d.wait) return;
+      d.scale = Math.min(1, d.scale + 0.08); d.good = 0; d.raised = true;
+    } else return;
+    d.hold = 1;
+    this.setResolution();
+  }
+
   inputFor(slot) {
-    const b = this.room.buttons(slot);
+    // A tap that starts and ends between two frames still counts: ITEM presses are kept until read once.
+    const b = this.room.buttons(slot) | this.tapped[slot];
+    this.tapped[slot] = 0;
     return { steer: this.room.steerValue(slot), accel: !!(b & BTN.ACCEL), brake: !!(b & BTN.BRAKE), drift: !!(b & BTN.DRIFT), item: !!(b & BTN.ITEM) };
   }
 
@@ -278,11 +360,11 @@ export class Game {
       this.introT = Math.max(0, this.introT - dt); // the race clock waits for the fly-over
     } else if (!this.paused && this.race.state !== 'finished') {
       this.acc += dt;
-      const step = 1 / 120;
-      while (this.acc >= step) { this.race.update(step, (s) => this.inputFor(s)); this.acc -= step; }
+      while (this.acc >= STEP) { this.snap(); this.race.update(STEP, (s) => this.inputFor(s)); this.acc -= STEP; }
     }
     this.handleRaceEvents();
     this.draw(dt);
+    this.watchSpeed(dt);
     this.frames++;
     if (now - this.fpsT > 1000) { this.fps = this.frames * 1000 / (now - this.fpsT); this.frames = 0; this.fpsT = now; }
   }
@@ -319,7 +401,7 @@ export class Game {
         sfx.play('finish');
         this.room.event(e.slot, { fin: r.karts[e.slot].position, haptic: [60, 60, 60, 60, 200] });
       }
-      if (e.type === 'lap' && r.karts[e.slot].human && e.lap === r.laps) this.flashMsg(e.slot, 'FINAL LAP');
+      if (e.type === 'lap' && r.karts[e.slot].human && e.lap === r.laps) { this.flashMsg(e.slot, 'FINAL LAP'); sfx.play('lastLap', 0.9); }
       if (e.type === 'raceOver') this.showResults();
     }
     r.events.length = 0;
@@ -331,10 +413,12 @@ export class Game {
         this.bumpCooldown[k.slot] = now + 1500;
         this.room.event(k.slot, { haptic: 50 });
       }
+      if (k.bump) this.addShake(k.slot, Math.min(0.6, k.bump / 25));
       k.bump = 0;
       for (const ev of k.events) {
         if (ev === 'driftSwitch') sfx.play('driftSwitch', k.human ? 1 : 0.4);
-        else if (ev.startsWith('boost')) sfx.play('miniturbo', k.human ? 1 : 0.4);
+        else if (ev.startsWith('spark') && k.human) sfx.play('charge' + ev.slice(5));
+        else if (ev.startsWith('boost')) { k.boostColor = KART.miniTurbo[ev.slice(5) - 1]?.color; sfx.play('miniturbo', k.human ? 1 : 0.4); }
       }
       k.events.length = 0;
       if (k.human) {
@@ -358,7 +442,7 @@ export class Game {
     const r = this.race;
     const phone = (slot) => r.karts[slot].human && !r.karts[slot].cpuControl;
     for (const e of items.events) {
-      this.itemVis?.onEvent(e, r.karts);
+      this.itemVis?.onEvent(e, r.karts, this.kartObjs);
       const k = e.slot != null && e.slot >= 0 ? r.karts[e.slot] : null;
       const vol = k ? (k.human ? 1 : 0.45) : 0.8;
       switch (e.t) {
@@ -374,12 +458,13 @@ export class Game {
           sfx.play('use', vol * 0.7);
           sfx.play(ITEM_SOUND[e.item] || 'use', vol);
           const d = ITEM_DEFS[e.item];
-          if (phone(e.slot)) this.room.event(e.slot, { it: '', used: e.item, dur: d.kind === 'self' ? d.duration : 0 });
+          if (phone(e.slot)) this.room.event(e.slot, { it: k.item || '', used: e.item, dur: d.kind === 'self' ? d.duration : 0 });
           if (k.human) this.flashMsg(e.slot, `${d.icon} ${d.name}!`);
           break;
         }
         case 'hit':
-          sfx.play(e.kind === 'oil' ? 'slip' : e.kind === 'banana' ? 'spin' : 'pop', vol);
+          sfx.play(HIT_SOUND[e.kind] || 'pop', vol);
+          this.addShake(e.slot, e.kind === 'oil' ? 0.2 : 0.8);
           k.bump = 0; // the hit message below carries the vibration
           if (phone(e.slot)) this.room.event(e.slot, { hit: e.kind, haptic: e.kind === 'oil' ? [40, 30, 40] : [120, 40, 80] });
           if (k.human) this.flashMsg(e.slot, e.kind === 'oil' ? 'Slipping!' : e.kind === 'snowball' ? 'Frozen!' : 'Spun out!');
@@ -390,12 +475,16 @@ export class Game {
           if (phone(e.slot)) this.room.event(e.slot, { blk: e.by, haptic: 30 });
           if (k.human) this.flashMsg(e.slot, e.by === 'shield' ? 'Shield blocked it!' : 'Star protected you!');
           break;
-        case 'boom': sfx.play(e.kind === 'snow' ? 'pop' : 'explosion', 0.9); break;
+        case 'boom':
+          for (const slot of this.humans) { const q = r.karts[slot], d = Math.hypot(q.x - e.x, q.z - e.z); if (d < 45) this.addShake(slot, (1 - d / 45) * (e.kind === 'bomb' ? 1 : 0.5)); }
+          sfx.play(e.kind === 'snow' ? 'pop' : 'explosion', 0.9); break;
         case 'coin': if (e.gained) sfx.play('coin', vol); break;
       }
     }
     items.events.length = 0;
   }
+
+  addShake(slot, a) { const i = this.humans.indexOf(slot); if (i >= 0) this.shake[i] = Math.max(this.shake[i], a); }
 
   flashMsg(slot, text) {
     const i = this.humans.indexOf(slot);
@@ -417,31 +506,46 @@ export class Game {
   draw(dt) {
     const r = this.race;
     if (this.podiumOn) return this.drawPodium(dt);
+    const alpha = Math.min(1, this.acc / STEP);
+    this.interpolate(alpha);
     r.karts.forEach((k, i) => {
-      const o = this.kartObjs[i];
-      o.root.position.set(k.x, k.y + 0.1, k.z); // the track pieces' asphalt surface is 0.1 m up
-      o.root.rotation.y = k.visYaw;
+      if (k.out) return;
+      const o = this.kartObjs[i], v = o.v;
+      o.root.position.set(v.x, v.y + 0.1, v.z); // the track pieces' asphalt surface is 0.1 m up
+      o.root.rotation.y = v.yaw;
       const hillPitch = -Math.atan(k.slope * (Math.sin(k.heading) * this.track.tx[Math.max(0, k.hint)] + Math.cos(k.heading) * this.track.tz[Math.max(0, k.hint)]));
-      o.body.rotation.x = hillPitch + k.pitch;  // hills + nose dip when braking / lift when accelerating
-      o.body.rotation.z = k.roll;               // lean in corners
-      o.body.position.y = k.hop;                // little hop on impacts and drift starts
-      if (!this.paused) this.emitEffects(k, o, dt);
-      // Wheels roll with the car's speed; front wheels follow the steering.
-      o.spin += (k.speed * dt) / WHEEL_RADIUS;
-      for (const [name, w] of Object.entries(o.wheels || {})) {
-        w.rotation.x = o.spin;
-        w.rotation.y = name.startsWith('front') ? -(k.input.steer || 0) * 0.4 : 0;
+      o.body.rotation.x = hillPitch;            // the whole car follows the hill...
+      o.body.position.y = v.hop;                // ...and hops on impacts and drift starts
+      if (!this.paused) {
+        this.emitEffects(k, o, dt);
+        // Suspension: a landing or grass shakes the chassis while the wheels stay down
+        if (o.lastHop > 0.02 && v.hop <= 0.001) o.bounceV -= 1.1;
+        if (k.offroad && Math.abs(k.speed) > 4) o.bounceV += (Math.random() - 0.5) * 60 * dt;
+        o.lastHop = v.hop;
+        const sub = Math.min(dt, 0.033);
+        o.bounceV += (-o.bounce * 260 - o.bounceV * 15) * sub; o.bounce = Math.max(-0.1, Math.min(0.1, o.bounce + o.bounceV * sub));
+        o.steer += ((k.drifting ? k.driftSide * 0.32 - (k.input.steer || 0) * 0.16 : -(k.input.steer || 0) * 0.42) - o.steer) * Math.min(1, dt * 14); // counter-steer in a drift
       }
+      o.chassis.rotation.set(k.pitch, 0, k.roll * 1.15); // nose dips when braking, body leans in corners
+      o.chassis.position.y = o.bounce;
+      const braking = k.input.brake && k.speed > 1;
+      if (o.braking !== braking) { o.braking = braking; o.brake.color.set(braking ? 0xff2a1a : 0x4a0806); }
+      // Wheels roll with the car's speed; front wheels follow the steering.
+      o.spin = (o.spin + (this.paused ? 0 : k.speed * dt) / WHEEL_RADIUS) % (Math.PI * 2);
+      for (const name in o.wheels) { const w = o.wheels[name]; w.rotation.x = o.spin; if (name[0] === 'f') w.rotation.y = o.steer; }
       o.flame.visible = k.boostT > 0;
-      o.flame.scale.set(1, 0.7 + Math.random() * 0.6, 1);
+      if (o.flame.visible) {
+        const big = k.itemBoostT > 0 ? 1.45 : 1;
+        o.flame.scale.set(big, big, big * (0.75 + Math.random() * 0.5));
+        o.flameMats[0].color.set(k.itemBoostT > 0 ? 0xff5a1e : k.boostColor || 0xff8a1e);
+      }
     });
 
     this.updateGhost();
     if (!this.paused) this.atmo.update(dt, performance.now() / 1000, this.cameras, { flames: this.flames, sparks: this.sparks, smoke: this.smoke });
     if (!this.paused) {
       for (const p of this.pointSystems) p.update(dt);
-      this.skids.update();
-      this.itemVis?.update(dt, r.karts, this.kartObjs);
+      this.itemVis?.update(dt, r.karts, this.kartObjs, alpha);
     }
     const W = this.container.clientWidth, H = this.container.clientHeight;
     this.renderer.setScissorTest(true);
@@ -451,11 +555,18 @@ export class Game {
       const k = r.karts[slot];
       const cam = this.cameras[i];
       // Fixed chase camera: always the same distance straight behind the kart, no lag or swinging.
-      const back = 10, up = 3.8;
-      const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
-      cam.position.set(k.x - fx * back, k.y + up, k.z - fz * back);
+      const back = CAMERA.back, up = CAMERA.up, v0 = this.kartObjs[slot].v;
+      const fx = Math.sin(v0.heading), fz = Math.cos(v0.heading);
+      cam.position.set(v0.x - fx * back, v0.y + up, v0.z - fz * back);
       const look = this.tmpLook || (this.tmpLook = new THREE.Vector3());
-      look.set(k.x + fx * 5, k.y + 1.3, k.z + fz * 5);
+      look.set(v0.x + fx * 5, v0.y + 1.3, v0.z + fz * 5);
+      // Explosions, hits and hard bumps: a few centimetres of shake for a fraction of a second.
+      if (this.shake[i] > 0 && !this.paused) {
+        const a = this.shake[i], t = performance.now() / 1000;
+        this.shake[i] = Math.max(0, a - dt * CAMERA.shakeFade);
+        const dy = Math.sin(t * 71) * a * CAMERA.shake, dx = Math.sin(t * 57 + 1) * a * CAMERA.shake * 0.6;
+        cam.position.y += dy; look.y += dy * 0.4; cam.position.x -= fz * dx; cam.position.z += fx * dx;
+      }
       if (this.introT > 0) {
         // Fly-over: start high above the track, circling, then swoop down behind your car.
         const u = 1 - this.introT / this.introDur;
@@ -471,7 +582,7 @@ export class Game {
 
       // Boost "speed" feel: the field of view widens a little while boosting.
       const o = this.kartObjs[slot];
-      const fovGoal = k.boostT > 0 ? (k.itemBoostT > 0 ? 80 : 75) : 68;
+      const fovGoal = CAMERA.fov + (k.boostT > 0 ? (k.itemBoostT > 0 ? CAMERA.boostFov : CAMERA.miniFov) : 0);
       if (Math.abs(o.fov - fovGoal) > 0.05) { o.fov += (fovGoal - o.fov) * Math.min(1, dt * 6); cam.fov = o.fov; cam.updateProjectionMatrix(); }
       const v = this.layout.views[i];
       const y = H - v[1] - v[3];
@@ -485,13 +596,20 @@ export class Game {
       this.updateVpHud(i, k);
     });
     this.renderer.setScissorTest(false);
-    if (this.spareEl) this.drawMinimap();
-    if (this.sharedMap) this.drawSharedMap();
+    // Maps change slowly: 20 times a second is plenty
+    const now = performance.now();
+    this.mapDue = now - (this.mapT || 0) > 50;
+    if (this.mapDue) {
+      this.mapT = now;
+      if (this.spareEl) this.drawMinimap();
+      if (this.sharedMap) this.drawSharedMap();
+    }
     // Engine hum for each player's car (quieter with more players so the total stays the same).
     const live = !this.paused && !this.results;
     this.humans.forEach((slot, i) => {
       const k = r.karts[slot];
-      sfx.engine(i, Math.abs(k.speed) / KART.maxSpeed, live && r.state !== 'finished', 1 / Math.sqrt(this.humans.length));
+      sfx.engine(i, Math.abs(k.speed) / KART.maxSpeed, live && r.state !== 'finished', 1 / Math.sqrt(this.humans.length),
+        k.input.accel || k.boostT > 0, k.drifting ? 0.5 + 0.5 * Math.min(1, k.speed / 30) : 0);
     });
   }
 
@@ -501,8 +619,8 @@ export class Game {
    * flames + a speed trail, oil splashes. Visual only.
    */
   emitEffects(k, o, dt) {
-    const yaw = k.visYaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
-    const at = (lx, ly, lz) => [k.x + rx * lx + fx * lz, k.y + 0.1 + ly, k.z + rz * lx + fz * lz];
+    const yaw = o.v.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+    const at = (lx, ly, lz) => [o.v.x + rx * lx + fx * lz, o.v.y + 0.1 + ly, o.v.z + rz * lx + fz * lz];
     const vx = k.vx, vz = k.vz;
     const side = k.driftSide || 0;          // -1..1, + = drifting right (outside = left = -x)
     if (k.drifting && Math.abs(k.speed) > 5) {
@@ -572,22 +690,38 @@ export class Game {
   updateVpHud(i, k) {
     const h = this.vpEls[i];
     const r = this.race;
-    h.pos.innerHTML = `${k.position}<small>${ordinal(k.position).slice(-2)}</small>`;
+    if (h.cache.pos !== k.position) { h.cache.pos = k.position; h.pos.innerHTML = `${k.position}<small>${ordinal(k.position).slice(-2)}</small>`; h.pos.dataset.p = k.position; }
+    const put = (el, key, txt) => { if (h.cache[key] !== txt) { h.cache[key] = txt; el.textContent = txt; } }; // touch the page only when something changed
     const lapHtml = k.finished ? 'Finished!' : `<small>LAP</small> ${r.displayLap(k)}/${r.laps}`;
     if (h.cache.lap !== lapHtml) { h.lap.innerHTML = lapHtml; h.cache.lap = lapHtml; }
-    h.speed.textContent = `${Math.round(Math.abs(k.speed) * 3.6)} km/h`;
-    h.warn.textContent = k.wrongWay && !k.finished ? 'WRONG WAY' : '';
-    h.el.classList.toggle('cpu', k.human && k.cpuControl && !k.finished);
+    put(h.speed, 'speed', `${Math.round(Math.abs(k.speed) * 3.6)} km/h`);
+    put(h.warn, 'warn', k.wrongWay && !k.finished ? 'WRONG WAY' : r.items?.objects.some((o) => o.type === 'rocket' && o.target === k.slot && Math.hypot(o.x - k.x, o.z - k.z) < 45) ? 'ROCKET!' : '');
+    const cpu = k.human && k.cpuControl && !k.finished;
+    if (h.cache.cpu !== cpu) { h.cache.cpu = cpu; h.el.classList.toggle('cpu', cpu); }
+    const rush = k.boostT > 0 && !this.paused;
+    if (h.cache.rush !== rush) { h.cache.rush = rush; h.el.classList.toggle('rush', rush); }
     // Lap time (current lap, or the race time once finished) and best lap
     const cur = k.finished ? k.finishTime : r.state === 'racing' ? r.time - k.lapStart : 0;
-    h.time.textContent = fmtLap(cur);
+    put(h.time, 'time', fmtLap(cur));
     const best = k.lapTimes.length ? Math.min(...k.lapTimes) : null;
     const bestTxt = best != null ? `best ${fmtLap(best)}` : '';
     if (h.cache.best !== bestTxt) { h.best.textContent = bestTxt; h.cache.best = bestTxt; }
-    this.drawVpMap(h, k);
+    if (this.mapDue) this.drawVpMap(h, k);
+    const c = h.cache;
+    // Drift direction arrow (with the mini-turbo colour)
+    const dr = k.drifting ? (k.driftDir > 0 ? '⟩⟩' : '⟨⟨') + k.driftLevel : '';
+    if (c.drift !== dr) {
+      c.drift = dr;
+      h.drift.classList.toggle('on', k.drifting);
+      h.driftText.textContent = k.drifting ? (k.driftDir > 0 ? 'DRIFT ▶' : '◀ DRIFT') : '';
+      h.drift.style.color = k.driftLevel ? '#' + KART.miniTurbo[k.driftLevel - 1].color.toString(16).padStart(6, '0') : '#fff';
+    }
+    if (k.drifting) { // how close the next mini-turbo is
+      const next = KART.miniTurbo[k.driftLevel], from = k.driftLevel ? KART.miniTurbo[k.driftLevel - 1].at : 0;
+      h.driftBar.style.width = `${next ? Math.round(((k.driftCharge - from) / (next.at - from)) * 100) : 100}%`;
+    }
     if (!this.race.items) return;
     // Item slot: roulette while rolling, then the item's icon and name.
-    const c = h.cache;
     const rolling = k.itemRollT > 0;
     const icon = rolling ? ITEM_DEFS[ROLL_ICONS[Math.floor(performance.now() / 70) % ROLL_ICONS.length]].icon : k.item ? ITEM_DEFS[k.item].icon : '';
     if (c.icon !== icon) { h.itemIcon.textContent = icon; c.icon = icon; }
@@ -603,13 +737,6 @@ export class Game {
     }
     if (fx) h.fxBar.style.width = Math.max(0, Math.min(100, (fx[1] / fx[2]) * 100)) + '%';
     if (c.coins !== k.coins) { h.coins.textContent = k.coins; c.coins = k.coins; }
-    // Drift direction arrow (with the mini-turbo colour)
-    const dr = k.drifting ? (k.driftDir > 0 ? '⟩⟩' : '⟨⟨') + k.driftLevel : '';
-    if (c.drift !== dr) {
-      c.drift = dr;
-      h.drift.textContent = k.drifting ? (k.driftDir > 0 ? 'DRIFT ▶' : '◀ DRIFT') : '';
-      h.drift.style.color = k.driftLevel ? '#' + KART.miniTurbo[k.driftLevel - 1].color.toString(16).padStart(6, '0') : '#fff';
-    }
   }
 
   /** Track outline on a canvas of `size` px, plus the mapping from world to canvas. */
@@ -717,6 +844,7 @@ export class Game {
 
   phoneButtons({ slot, buttons, changed }) {
     const pressed = changed & buttons;
+    if (this.race.state === 'racing' && !this.paused) this.tapped[slot] |= pressed & BTN.ITEM;
     // Players can't pause: only the host can (P on the TV keyboard). A pause bit from a phone is ignored.
     if (this.results && !this.resultsLocked()) {
       if (pressed & BTN.DRIFT) this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
@@ -817,7 +945,7 @@ export class Game {
 
   // ---- ghost of the track's record lap ----
   async loadGhost() {
-    this.ghost?.obj && this.scene.remove(this.ghost.obj);
+    if (this.ghost) { this.scene.remove(this.ghost.obj); this.ghost.mat.dispose(); }
     this.ghost = null;
     if (!this.opts.ghost || !TRACK_INFO[this.opts.track]) return;
     try {
@@ -825,6 +953,7 @@ export class Game {
       const { ghost } = await r.json();
       if (!ghost || !this.running) return;
       const obj = makeKartModel(this.models, '#ffffff');
+      disposeKartModel(obj); // the ghost has its own see-through material
       const mat = new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.33, depthWrite: false });
       obj.traverse((m) => { if (m.isMesh) m.material = mat; });
       obj.visible = false;
@@ -866,7 +995,10 @@ export class Game {
   }
 
   drawPodium(dt) {
-    this.podium.draw(this.renderer, dt, this.container.clientWidth, this.container.clientHeight);
+    // The results card takes the right side: measure it now and then and frame the podium beside it
+    const W = this.container.clientWidth, now = performance.now();
+    if (now - (this.cardT || 0) > 500) { this.cardT = now; this.cardLeft = this.center.classList.contains('results') ? (this.center.getBoundingClientRect().left - this.container.getBoundingClientRect().left) / W : 0.5; }
+    this.podium.draw(this.renderer, dt, W, this.container.clientHeight, this.cardLeft);
   }
 
   /** Grand Prix: race result with points, then the cup standings; next race or the final ranking. */
@@ -954,8 +1086,12 @@ export class Game {
 
   destroy() {
     clearTimeout(this.holdT);
-    this.atmo?.dispose();
     this.podium?.dispose();
+    this.disposeKarts();
+    if (this.ghost) this.ghost.mat.dispose();
+    this.atmo?.dispose();
+    this.trackRoot.userData.dispose();
+    for (const d of [this.shadowTex, this.shadowGeo, this.shadowMat, this.flameGeo]) d.dispose();
     sfx.stopEngines();
     this.running = false;
     removeEventListener('resize', this.onResize);
@@ -966,7 +1102,7 @@ export class Game {
     for (const p of this.pointSystems) p.dispose();
     this.skids.dispose();
     this.itemVis?.dispose();
-    this.renderer.dispose();
+    this.renderer.renderLists.dispose();
     this.container.innerHTML = '';
   }
 }

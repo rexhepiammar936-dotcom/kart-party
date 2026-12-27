@@ -6,7 +6,8 @@ const MAX_VOICES = 14;
 export const SOUND_ENABLED = true;
 // Only these effects play (the rest of RECIPES stays available but silent). Kept to the ones that tell
 // you something happened, so four players don't make a wall of noise.
-const ENABLED = new Set(['box', 'got', 'boost', 'miniturbo', 'rocket', 'explosion', 'pop', 'spin', 'slip', 'shieldOn', 'shieldPop', 'star', 'coin', 'countdown', 'go', 'finish']);
+const ENABLED = new Set(['box', 'got', 'boost', 'miniturbo', 'rocket', 'explosion', 'pop', 'spin', 'slip', 'shieldOn', 'shieldPop', 'star', 'coin', 'countdown', 'go', 'finish',
+  'use', 'throw', 'drop', 'magnet', 'driftSwitch', 'freeze', 'charge1', 'charge2', 'charge3', 'lastLap']);
 
 export class Sfx {
   constructor() {
@@ -98,9 +99,10 @@ export class Sfx {
 
   /**
    * Engine hum for one car: two detuned sawtooth oscillators through a low-pass filter. Pitch and
-   * brightness follow the speed (0..1). Call every frame with on = false to fade it out.
+   * brightness follow the speed (0..1). `gas` opens it up when accelerating; `drift` (0..1) adds a soft tyre
+   * squeal. Call every frame with on = false to fade it out.
    */
-  engine(i, speed01, on, vol = 1) {
+  engine(i, speed01, on, vol = 1, gas = true, drift = 0) {
     if (!SOUND_ENABLED) return;
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
@@ -114,21 +116,25 @@ export class Sfx {
       o1.type = o2.type = 'sawtooth';
       o1.connect(f); o2.connect(f); f.connect(g).connect(this.master);
       o1.start(); o2.start();
-      e = this.engines[i] = { g, f, o1, o2 };
+      const sq = c.createBufferSource(), sf = c.createBiquadFilter(), sg = c.createGain();
+      sq.buffer = this.noiseBuf; sq.loop = true; sf.type = 'bandpass'; sf.frequency.value = 1500 + i * 130; sf.Q.value = 5; sg.gain.value = 0;
+      sq.connect(sf).connect(sg).connect(this.master); sq.start();
+      e = this.engines[i] = { g, f, o1, o2, sq, sg };
     }
     const t = c.currentTime;
     const s = Math.max(0, Math.min(1.3, speed01));
     const f0 = 55 + s * 95;                      // ~55 Hz idle → ~180 Hz flat out
     e.o1.frequency.setTargetAtTime(f0, t, 0.05);
     e.o2.frequency.setTargetAtTime(f0 * 1.505, t, 0.05); // a fifth above, slightly detuned
-    e.f.frequency.setTargetAtTime(300 + s * 900, t, 0.05);
-    e.g.gain.setTargetAtTime(on && !this.muted ? 0.035 * vol * (0.6 + 0.4 * s) : 0, t, 0.08);
+    e.f.frequency.setTargetAtTime((gas ? 330 : 220) + s * (gas ? 950 : 550), t, 0.06);
+    e.g.gain.setTargetAtTime(on && !this.muted ? 0.035 * vol * (0.6 + 0.4 * s) * (gas ? 1 : 0.7) : 0, t, 0.08);
+    e.sg.gain.setTargetAtTime(on && !this.muted ? 0.07 * vol * drift : 0, t, 0.05);
   }
 
   stopEngines() {
     for (const e of this.engines || []) {
       if (!e) continue;
-      try { e.o1.stop(); e.o2.stop(); e.g.disconnect(); } catch {}
+      try { e.o1.stop(); e.o2.stop(); e.sq.stop(); e.g.disconnect(); e.sg.disconnect(); } catch {}
     }
     this.engines = [];
   }
@@ -190,4 +196,9 @@ const RECIPES = {
   go: { vol: 0.4, play(s, t, o) { s.tone('square', NOTE(81), NOTE(81), t, 0.45, 0.4, o); return 0.5; } },
   finish: { vol: 0.35, play(s, t, o) { [72, 76, 79, 84].forEach((n, i) => s.tone('triangle', NOTE(n), NOTE(n), t + i * 0.1, 0.3, 0.45, o)); return 0.7; } },
   driftSwitch: { vol: 0.18, play(s, t, o) { s.noise(t, 0.12, 0.4, o, { type: 'bandpass', f0: 2500, f1: 1500, q: 4 }); return 0.14; } },
+  freeze: { vol: 0.32, play(s, t, o) { [96, 91, 98].forEach((n, i) => s.tone('sine', NOTE(n), NOTE(n) * 0.99, t + i * 0.05, 0.35, 0.3, o)); s.noise(t, 0.3, 0.3, o, { type: 'highpass', f0: 5000, f1: 2500 }); return 0.5; } },
+  charge1: { vol: 0.16, play(s, t, o) { s.tone('triangle', NOTE(76), NOTE(79), t, 0.09, 0.4, o); return 0.1; } },
+  charge2: { vol: 0.18, play(s, t, o) { s.tone('triangle', NOTE(81), NOTE(84), t, 0.09, 0.4, o); return 0.1; } },
+  charge3: { vol: 0.2, play(s, t, o) { s.tone('triangle', NOTE(86), NOTE(91), t, 0.14, 0.4, o); return 0.16; } },
+  lastLap: { vol: 0.32, play(s, t, o) { [79, 79, 84].forEach((n, i) => s.tone('triangle', NOTE(n), NOTE(n), t + i * 0.12, 0.14, 0.45, o)); return 0.5; } },
 };

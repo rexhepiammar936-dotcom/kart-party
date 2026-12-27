@@ -5,14 +5,19 @@
 import * as THREE from 'three';
 import { pointsMaterial } from './particles.js';
 import { TRACK } from './tuning.js';
+import { Sky } from './sky.js';
+import { StaticBatch } from './static-batch.js';
+import { sceneClock } from './scenery.js';
 
 const NIGHT_LIGHTS = 10; // real spotlights at night (moved to the poles nearest each view's camera)
 
+// sky/zenith: colours of the sky (mixed into the track's own sky by `mix`); hemi: [sky light, ground light,
+// strength]; sun: [colour, strength]; fog: [near, far] in metres; env: strength of reflections.
 export const WEATHER = {
-  day: { name: 'Day' },
-  sunset: { name: 'Sunset', sky: 0xf2a066, mix: 0.75, hemi: [0xffd0a0, 0x6a4a3a, 1.2], sun: [0xffb070, 1.3], sunPos: [200, 40, 60], fog: [90, 380] },
-  night: { name: 'Night', sky: 0x0a1024, mix: 1, hemi: [0x5a6aa8, 0x1a1a2a, 0.32], sun: [0x8fa6ff, 0.22], sunPos: [-60, 120, -40], fog: [60, 320] },
-  rain: { name: 'Rain', sky: 0x8a96a6, mix: 0.85, hemi: [0xc8d2e0, 0x4a5560, 1.0], sun: [0xdde6f0, 0.6], sunPos: [60, 120, 40], fog: [50, 260], grip: 0.88 },
+  day: { name: 'Day', hemi: [0xe6f3ff, 0x8a8f70, 1.2], sun: [0xfff1d6, 2.9], sunPos: [90, 105, 60], fog: [130, 430], cloud: 0.9, glow: 0.5, env: 0.55 },
+  sunset: { name: 'Sunset', sky: 0xffae6b, zenith: 0x6a5aa0, mix: 0.8, hemi: [0xffd9b8, 0x8a6a70, 1.25], sun: [0xffa860, 3], sunPos: [170, 62, 70], fog: [100, 410], cloud: 0.8, cloudColor: 0xffc9a0, glow: 1, dim: 0.75, env: 0.5 },
+  night: { name: 'Night', sky: 0x18234a, zenith: 0x050815, mix: 1, hemi: [0x6a7cc0, 0x23233a, 0.5], sun: [0x8fa6ff, 0.3], sunPos: [-60, 120, -40], fog: [70, 340], cloud: 0.25, cloudColor: 0x2a3566, glow: 0.25, stars: true, dim: 0.16, env: 0.22 },
+  rain: { name: 'Rain', sky: 0x9aa6b4, zenith: 0x5a6676, mix: 0.9, hemi: [0xd0dae8, 0x5c6670, 1.5], sun: [0xdde6f0, 0.7], sunPos: [60, 120, 40], fog: [55, 280], cloud: 0.95, cloudColor: 0x6d7886, glow: 0, dim: 0.7, env: 0.6, grip: 0.88 },
 };
 
 const tmpC = new THREE.Color();
@@ -33,14 +38,32 @@ export class Atmosphere {
 
   applyLight() {
     const w = this.w;
-    if (!w.sky) return;
-    const sky = tmpC.set(this.theme.sky).lerp(new THREE.Color(w.sky), w.mix).getHex();
-    this.renderer.setClearColor(sky);
-    this.scene.fog.color.set(sky);
+    const own = new THREE.Color(this.theme.sky);
+    const horizon = own.clone().lerp(new THREE.Color(0xffffff), 0.3), zenith = own.clone().offsetHSL(0.01, 0.12, -0.24);
+    if (w.sky) { horizon.lerp(new THREE.Color(w.sky), w.mix); zenith.lerp(new THREE.Color(w.zenith), w.mix); }
+    this.renderer.setClearColor(horizon);
+    this.scene.fog.color.copy(horizon);           // scenery fades into the sky's horizon
     this.scene.fog.near = w.fog[0]; this.scene.fog.far = w.fog[1];
-    this.hemi.color.set(w.hemi[0]); this.hemi.groundColor.set(w.hemi[1]); this.hemi.intensity = w.hemi[2];
+    this.hemi.color.set(w.hemi[0]); this.hemi.groundColor.set(w.hemi[1]).lerp(tmpC.set(this.theme.ground), 0.35); this.hemi.intensity = w.hemi[2];
     this.sun.color.set(w.sun[0]); this.sun.intensity = w.sun[1];
-    this.sun.position.set(...w.sunPos);
+    const dir = new THREE.Vector3(...w.sunPos);
+    this.sky = new Sky({ horizon, zenith, sunDir: dir, sunColor: w.sun[0], glow: w.glow, cloud: w.cloud, cloudColor: w.cloudColor, stars: w.stars, trackId: this.trackId, dim: w.dim });
+    this.scene.add(this.sky.group);
+    this.scene.environment = this.sky.environment(this.renderer, this.theme.ground);
+    this.scene.environmentIntensity = w.env;
+    // One sun shadow map for all the scenery, drawn once when the race loads: nothing in it moves, so
+    // it costs no drawing time during the race. (Cars have their own soft shadow underneath.)
+    const [x0, x1, z0, z1] = this.trackRoot.userData.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = Math.hypot(x1 - x0, z1 - z0) / 2 + 45;
+    dir.normalize();
+    this.sun.target.position.set(cx, 0, cz); this.scene.add(this.sun.target);
+    this.sun.position.set(cx + dir.x * 320, dir.y * 320, cz + dir.z * 320);
+    this.sun.castShadow = !!this.shadows && !w.stars;
+    if (this.sun.castShadow) {
+      const sh = this.sun.shadow, c = sh.camera;
+      sh.mapSize.set(4096, 4096); c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 760; c.updateProjectionMatrix();
+      sh.bias = -0.0007; sh.normalBias = 0.35; sh.intensity = this.weather === 'rain' ? 0.45 : 0.85;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   // ---- night: floodlight poles along the track that really light it ----
@@ -55,9 +78,13 @@ export class Atmosphere {
     const poleGeo = new THREE.CylinderGeometry(0.22, 0.32, 1, 8).translate(0, 0.5, 0);
     const armGeo = new THREE.BoxGeometry(0.25, 0.25, 1).translate(0, 0, 0.5);
     const headGeo = new THREE.BoxGeometry(3.2, 0.45, 1.1);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x5a6070, roughness: 0.6, metalness: 0.5 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff1cf, emissiveIntensity: 2.2 });
+    const poleMat = new THREE.MeshLambertMaterial({ vertexColors: true }), headMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    // Poles, lamp heads and beams never move: baked together like the rest of the scenery
+    const batch = new StaticBatch({ pole: { material: poleMat }, head: { material: headMat, receive: false }, beam: { material: null, renderOrder: 7, receive: false } }, 130);
+    const bake = (o, color, cls) => { o.updateMatrix(); batch.addGeo(o.geometry, o.matrix, color, cls); };
+    const poleCol = new THREE.Color(0x5a6070), headCol = new THREE.Color(0xfff6e0);
     const beamMat = new THREE.MeshBasicMaterial({ color: 0xffe9b8, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    batch.classes.beam.material = beamMat;
     this.disposables.push(poleGeo, armGeo, headGeo, poleMat, headMat, beamMat);
     const H = 13;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), a = new Float32Array(n).fill(0.85), sz = new Float32Array(n).fill(9);
@@ -83,11 +110,13 @@ export class Atmosphere {
       const beam = new THREE.Mesh(beamGeo, beamMat);
       beam.position.set(hx, hy, hz);
       beam.lookAt(aim.x, aim.y, aim.z); beam.rotateX(-Math.PI / 2);
-      beam.renderOrder = 7;
-      this.group.add(pole, arm, head, beam);
+      bake(pole, poleCol, 'pole'); bake(arm, poleCol, 'pole'); bake(head, headCol, 'head'); bake(beam, headCol, 'beam');
       pos.set([hx, hy - 0.2, hz], i * 3); col.set([1, 0.9, 0.7], i * 3);
       this.lamps.push({ x: hx, y: hy, z: hz, tx: aim.x, ty: aim.y, tz: aim.z });
     }
+    const baked = batch.build();
+    for (const m of baked.children) this.disposables.push(m.geometry);
+    this.group.add(baked);
     // Glow around each lamp head (visible from far away)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -107,21 +136,23 @@ export class Atmosphere {
       this.scene.add(sp, sp.target);
       this.spots.push(sp);
     }
-    // The small daytime street lamps would look broken at night next to the floodlights: hide them.
-    if (this.trackRoot.userData.lampPosts) this.trackRoot.userData.lampPosts.visible = false;
     this.night = true;
   }
 
   /** Points the light pool at the poles nearest this camera (call before drawing each view). */
   lightFor(camPos) {
     if (!this.spots) return;
-    const d = this.lamps.map((l, i) => [(l.x - camPos.x) ** 2 + (l.z - camPos.z) ** 2, i]).sort((p, q) => p[0] - q[0]);
-    this.spots.forEach((sp, k) => {
-      const l = this.lamps[d[k][1]];
-      sp.position.set(l.x, l.y, l.z);
-      sp.target.position.set(l.tx, l.ty, l.tz);
+    const lamps = this.lamps, n = this.spots.length;
+    for (const l of lamps) { l.d = (l.x - camPos.x) ** 2 + (l.z - camPos.z) ** 2; l.used = false; }
+    for (let k = 0; k < n; k++) {
+      let best = null;
+      for (const l of lamps) if (!l.used && (!best || l.d < best.d)) best = l;
+      best.used = true;
+      const sp = this.spots[k];
+      sp.position.set(best.x, best.y, best.z);
+      sp.target.position.set(best.tx, best.ty, best.tz);
       sp.target.updateMatrixWorld();
-    });
+    }
   }
 
   /** (No car headlights: the track is lit by its floodlights.) */
@@ -173,21 +204,15 @@ export class Atmosphere {
     if (fx === 'lava' && isl) this.lava = true;
     if (fx === 'leaves') this.leaves = true;
     if (fx === 'snow') this.snowing = true;
-    // City at night: the windows light up
-    // City at night: windows and lamps light up
-    const city = this.trackRoot.getObjectByName('city');
-    if (city && this.night) {
-      // (the models' materials are shared between races: remember the day values and restore them in dispose)
-      this.restoreMats = (city.userData.nightMats || []).map((m) => [m, m.emissive.clone(), m.emissiveIntensity]);
-      for (const m of city.userData.nightMats || []) {
-        if (m.name === 'glow') m.emissiveIntensity = 3;
-        else { m.emissive.set(0xffd9a0); m.emissiveIntensity = 0.35; }
-      }
-    }
   }
 
   /** Per frame. cams = the active cameras; particles = {flames, sparks, smoke}. */
   update(dt, time, cams, particles) {
+    this.clock = (this.clock || 0) + dt;
+    sceneClock.value = this.clock;             // flags and crowds
+    this.sky.update(this.clock);
+    const sea = this.trackRoot.userData.seaTex;
+    if (sea) sea.offset.set(Math.sin(this.clock * 0.05) * 0.4, this.clock * (this.theme.sea.emissive ? 0.006 : 0.012));
     const isl = this.trackRoot.userData.island;
     const gy = this.trackRoot.userData.groundY ?? -0.4;
     if (this.boats) {
@@ -255,7 +280,9 @@ export class Atmosphere {
 
   dispose() {
     this.group.parent?.remove(this.group);
-    for (const [m, e, i] of this.restoreMats || []) { m.emissive.copy(e); m.emissiveIntensity = i; }
+    this.sky.dispose();
+    this.sun.shadow.map?.dispose();
+    this.scene.environment = null;
     for (const sp of this.spots || []) { sp.parent?.remove(sp); sp.target.parent?.remove(sp.target); sp.dispose?.(); }
     for (const d of this.disposables) d.dispose?.();
   }
