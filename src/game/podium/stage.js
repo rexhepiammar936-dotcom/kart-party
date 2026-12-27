@@ -79,7 +79,7 @@ export function makeStage(scene, M, keep, q) {
         gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}` })));
   dome.renderOrder = -1; scene.add(dome);
   // --- floor: dark and polished; a mirror just underneath shows through a little ---
-  const floor = new THREE.Mesh(keep(new THREE.CircleGeometry(90, 64).rotateX(-Math.PI / 2)), keep(new THREE.MeshStandardMaterial({ color: 0x17181f, metalness: 0.35, roughness: 0.42, transparent: q.reflect, opacity: q.reflect ? 0.86 : 1 })));
+  const floor = new THREE.Mesh(keep(new THREE.CircleGeometry(90, 64).rotateX(-Math.PI / 2)), keep(new THREE.MeshStandardMaterial({ color: 0x2a2e3d, metalness: 0.1, roughness: 0.42, transparent: q.reflect, opacity: q.reflect ? 0.86 : 1, envMap: scene.environment, envMapIntensity: 0.12 }))); // own strength: the warm lamps would turn it brown
   floor.receiveShadow = true; scene.add(floor);
   let mirror = null;
   if (q.reflect) { mirror = new Reflector(keep(new THREE.CircleGeometry(34, 40)), { textureWidth: 768, textureHeight: 432, clipBias: 0.002, multisample: 0 }); mirror.rotation.x = -Math.PI / 2; mirror.position.y = -0.03; scene.add(mirror); keep(mirror); }
