@@ -4,9 +4,9 @@
   "description": "Phone-controlled 4-player split-screen kart racer (Three.js + Cloudflare Workers free plan)",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "vite build",
-    "preview": "vite build && wrangler dev",
-    "deploy": "vite build && wrangler deploy",
+    "build": "vite build && vite build -c vite.tvtest.config.js",
+    "preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
     "sim": "node scripts/sim-phones.mjs",
     "test": "node --test test/*.test.js"
   },

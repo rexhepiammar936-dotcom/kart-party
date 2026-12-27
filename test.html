@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Kart Party TV test</title>
+  <style>
+    /* Plain CSS only: this page has to work in TV browsers from about 2017. Sizes are in rem; the script sets 1rem from the window. */
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body { background: #ecebe6; color: #1c1d22; font-family: "Saira Variable", "Segoe UI", Arial, sans-serif; }
+    #stage { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #17181c; }
+    #page #right { max-width: 40rem; }
+    #tag { position: fixed; left: 50%; bottom: 1.2rem; -webkit-transform: translateX(-50%); transform: translateX(-50%); z-index: 50; background: #1c1d22; color: #fff; padding: .6rem 1.4rem; border-radius: .5rem; font-size: 1.3rem; white-space: nowrap; }
+    #page { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; background: #ecebe6; padding: 1.6rem 2.6rem; box-sizing: border-box; }
+    #page, #page h1, #page p { color: #1c1d22; }
+    #stage .vp-msg { display: none; }
+    #page h1 { margin: 0; font-size: 2.3rem; line-height: 1.15; }
+    #page p { margin: .5rem 0 0; font-size: 1.25rem; line-height: 1.35; max-width: 62rem; }
+    #cols { display: flex; margin-top: 1.2rem; }
+    #left { flex: 1.45; margin-right: 1.4rem; } #right { flex: 1; }
+    .box { background: #24262d; color: #fff; border-radius: .6rem; padding: .9rem 1.2rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 1.12rem; }
+    td, th { padding: .42rem .3rem; text-align: left; vertical-align: top; border-top: 1px solid #ffffff22; font-weight: 400; }
+    tr:first-child > * { border-top: 0; } th { color: #b9bbc4; }
+    #left td + td, #left th + th { text-align: right; white-space: nowrap; }
+    #left td + td { font-size: 1.25rem; } #left td:nth-child(2) { font-weight: 700; }
+    #right td { word-break: break-word; } #right th { width: 38%; }
+    .good { color: #7fe08a; } .mid { color: #ffd257; } .bad { color: #ff8d7d; }
+    #again { margin-top: 1.1rem; font: inherit; font-size: 1.2rem; padding: .6rem 1.5rem; border: 0; border-radius: .5rem; background: #e6402e; color: #fff; }
+    #again:focus { outline: .25rem solid #1c1d22; outline-offset: .2rem; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="tag" style="display:none"></div>
+  <div id="page">
+    <h1 id="title">Checking this TV</h1>
+    <p id="text">This takes about two minutes and needs nothing from you. Keep this page open.</p>
+    <div id="cols">
+      <div id="left" class="box" style="display:none"><table id="speed"></table></div>
+      <div id="right" class="box"><table id="facts"></table></div>
+    </div>
+    <button id="again" style="display:none" type="button">Run the test again</button>
+  </div>
+  <script>
+    // Old-style JavaScript on purpose: this part must run even where the game cannot.
+    (function () {
+      var $ = function (id) { return document.getElementById(id); };
+      var T = window.TVTEST = { facts: [], alive: false, done: false };
+      if (typeof globalThis === 'undefined') window.globalThis = window;
+      function size() { document.documentElement.style.fontSize = Math.max(6, Math.min(window.innerWidth / 1280, window.innerHeight / 720) * 16) + 'px'; }
+      size(); window.addEventListener('resize', size);
+
+      T.fact = function (name, value, mood) {
+        T.facts.push([name, value, mood]);
+        var tr = document.createElement('tr'), th = document.createElement('th'), td = document.createElement('td');
+        th.appendChild(document.createTextNode(name)); td.appendChild(document.createTextNode(value));
+        if (mood) td.className = mood;
+        tr.appendChild(th); tr.appendChild(td); $('facts').appendChild(tr);
+      };
+      T.finish = function (title, text) {
+        if (T.done) return;
+        T.done = true;
+        $('title').textContent = title; $('text').textContent = text;
+        $('tag').style.display = 'none'; $('page').style.display = 'block';
+        $('again').style.display = 'inline-block'; $('again').onclick = function () { location.reload(); };
+        try { $('again').focus(); } catch (e) {}
+      };
+
+      // What is this?
+      var ua = navigator.userAgent, m, device = 'Other device';
+      if ((m = /Tizen ([\d.]+)/.exec(ua))) device = 'Samsung TV, Tizen ' + m[1];
+      else if (/Web0S|webOS/i.test(ua)) device = 'LG TV, webOS';
+      else if (/AFT|BRAVIA|Android TV|GoogleTV|SMART-TV|SmartTV|HbbTV|VIDAA|Hisense|Philips/i.test(ua)) device = ((m = /BRAVIA[^;)]*|AFT\w+|VIDAA[^;) ]*|Hisense|Philips/i.exec(ua)) ? m[0] : 'Smart') + ' TV';
+      else if (/Android/.test(ua)) device = 'Android device'; else if (/iPhone|iPad/.test(ua)) device = 'iPhone or iPad';
+      else if (/Windows|Macintosh|CrOS|Linux/.test(ua)) device = 'Computer';
+      T.fact('Device', device);
+      m = /(?:Chrome|Chromium)\/(\d+)/.exec(ua); T.chrome = m ? +m[1] : 0;
+      var modern = true;
+      try { new Function('class A{#x=1;static{}h(o){return #x in o}};let a;a??=1;a?.b'); } catch (e) { modern = false; }
+      T.modern = modern && !(T.chrome && T.chrome < 111);
+      T.fact('Browser', T.chrome ? 'Chrome ' + T.chrome : ((m = /(Firefox|Version)\/(\d+)/.exec(ua)) ? (m[1] === 'Version' ? 'Safari ' : 'Firefox ') + m[2] : 'Unknown'));
+      T.fact("Today's game", T.modern ? 'Browser is new enough' : 'Browser too old for it', T.modern ? 'good' : 'bad');
+      T.fact('Page size', window.innerWidth + ' × ' + window.innerHeight + (window.devicePixelRatio > 1 ? ' (×' + Math.round(window.devicePixelRatio * 100) / 100 + ')' : ''));
+      if (navigator.hardwareConcurrency) T.fact('Processor cores', String(navigator.hardwareConcurrency));
+
+      var cv = document.createElement('canvas'), gl = null, gl1 = null;
+      try { gl = cv.getContext('webgl2'); } catch (e) {}
+      if (!gl) { try { gl1 = document.createElement('canvas').getContext('webgl'); } catch (e) {} }
+      var g = gl || gl1, chip = '';
+      if (g) {
+        var ext = g.getExtension('WEBGL_debug_renderer_info');
+        try { chip = String(g.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch (e) {}
+        chip = chip.replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 60);
+      }
+      T.fact('Graphics chip', chip || 'Unknown');
+      T.fact('WebGL 2', gl ? 'Yes' : 'No', gl ? 'good' : 'bad');
+      T.webgl2 = !!gl;
+      if (g && (m = g.getExtension('WEBGL_lose_context'))) m.loseContext();
+
+      if (!gl) {
+        T.finish("This TV can't run Kart Party", 'Its browser lacks WebGL 2, the graphics feature the game needs. A laptop connected with HDMI will work. Please still send a photo of this screen.');
+        return;
+      }
+      // If the game's code never starts, say why instead of waiting forever.
+      window.addEventListener('error', function (e) {
+        if (T.done) return;
+        var what = e.message || (e.target && (e.target.src || e.target.href) ? 'A file did not load' : 'Unknown error');
+        T.fact('Error', String(what).slice(0, 110), 'bad');
+        T.finish('The test race could not start', 'The TV has the graphics it needs, but its browser stopped at the error below. That may be fixable, so please send a photo of this screen.');
+      }, true);
+      setTimeout(function () {
+        if (T.alive || T.done) return;
+        T.fact('Error', 'The race code did not start', 'bad');
+        T.finish('The test race could not start', "This browser didn't load the race. Check the TV's internet connection and run the test again. If it still fails, please send a photo of this screen.");
+      }, 60000);
+    })();
+  </script>
+  <script type="module" src="/src/tvtest/run.js"></script>
+</body>
+</html>

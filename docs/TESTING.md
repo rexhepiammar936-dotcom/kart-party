@@ -361,3 +361,12 @@ Tested with a real TV page, one real phone page and three simulated phones in he
 | No memory growth over rematches and a three-race cup; one WebGL context | tested (browser) |
 | Drawing cost, City, 4 players: 499 draw calls, 2.29 M triangles (before the new karts 532 and 2.20 M) | measured |
 | Look and feel on your TV and phones | **needs manual test by you** |
+
+## TV test page (`/test`)
+
+Open `/test` on a TV to see whether it can run the game and how fast. It runs six short real races (CPU drivers, nothing
+is sent or saved) and shows frames per second, the slowest frames, the full work of one frame and the part that is code.
+It has its own build (`vite.tvtest.config.js`) for browsers back to about 2017; the game's files are not affected.
+
+- Tested (automated): full run in Chrome 79 and in the current Chrome, both with software graphics; the "no WebGL 2" result in Chrome 70 and 79; the verdict texts (unit tests).
+- Needs manual test by you: a real TV. Speeds measured there are the point of the page.

@@ -16,6 +16,7 @@ Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflar
    **Stuck?** Press and hold **Hold to reset car** in the phone's top bar. The car goes back on the road a few metres behind, facing the right way, and can drive again after about a second. If you hold GAS and get nowhere, the TV counts down and resets the car by itself.
    **The finish:** when the first car finishes, "Race ends in 20" counts down on the TV and on every phone. The race closes at zero, or earlier when all players are done.
 6. **Results:** every finished race is saved online (names, times, best laps). See them at **`/results`** (for example `https://kart-party.rexhepiammar936.workers.dev/results`), with best laps and fastest races per track and the latest races. Records and personal bests are marked on the results screen and on the phone. On the phone, the **Results** button in the top bar opens them without leaving the controller (it is hidden during a race). The podium stays up for 20 seconds; after that: race again (Enter on the TV, or DRIFT on a phone) or return to the lobby (Esc, or BRAKE on a phone).
+7. **Is a TV fast enough?** Open **`/test`** in the TV's browser. It races by itself for about two minutes and then says how well that TV can run the game.
 
 TV keys: `Esc` or `P` pause menu (resume, restart race, sound, return to lobby), `M` sound, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second per player and in total, hours per day). Only the host can pause, from the TV's keyboard; phones then show "Paused".
 
