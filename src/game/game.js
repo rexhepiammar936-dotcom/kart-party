@@ -165,7 +165,7 @@ export class Game {
     this.race = new RaceLogic(this.track, {
       grid, trial: this.opts.mode === 'trial',
       laps: this.opts.laps, grace: this.opts.grace, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
-      designs: this.designs, catchUp: !!this.opts.catchUp,
+      designs: this.designs, equal: !!this.opts.equal, catchUp: !!this.opts.catchUp,
       grip: (WEATHER[this.opts.weather]?.grip || 1) * (this.track.def.theme.grip || 1), // rain, snow
     });
     this.names = this.race.karts.map((k, i) => (k.human ? this.room.players[i].name : CPU_NAMES[i]));
@@ -408,7 +408,7 @@ export class Game {
     if (this.introT <= 0) this.hud.classList.remove('intro'); // fades in with the 3-2-1
     if (this.introT > 0) {
       const gpLine = this.gp ? `${this.gp.name} · Race ${this.gp.index + 1} of ${this.gp.tracks.length}` : `${r.laps} lap${r.laps > 1 ? 's' : ''}`;
-      const html = `${this.track.def.name}<small>${gpLine}${this.opts.weather && this.opts.weather !== 'day' ? ', ' + WEATHER[this.opts.weather].name.toLowerCase() : ''}</small>`;
+      const html = `${this.track.def.name}<small>${gpLine}${this.opts.weather && this.opts.weather !== 'day' ? ', ' + WEATHER[this.opts.weather].name.toLowerCase() : ''}${this.opts.equal ? ', equal karts' : ''}</small>`;
       if (this.center._intro !== html) { this.center.innerHTML = html; this.center._intro = html; this.center.className = 'hud-center intro'; }
       return;
     }

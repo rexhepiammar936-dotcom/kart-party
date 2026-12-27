@@ -5,7 +5,7 @@ import { SAFE_RANGES, projectedHours, worstCaseRate, clampNet } from '../shared/
 import { createRaceEditor } from '../shared/race-list.js';
 import { check, esc, fmt, put, radio, trackMap } from './ui.js';
 
-export const DEFAULTS = { mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', items: 'on', weather: 'day', ghost: 'on', grace: 20, catchUp: 'off', sound: 'on', split: 'side', quality: 'auto', races: DEFAULT_RACES };
+export const DEFAULTS = { mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', items: 'on', weather: 'day', ghost: 'on', grace: 20, catchUp: 'off', equal: 'off', sound: 'on', split: 'side', quality: 'auto', races: DEFAULT_RACES };
 const TRACK_NAMES = GAME_OPTS.track.values;
 let n = 0;
 
@@ -22,7 +22,7 @@ export function raceForm(el, onChange) {
     <div class="field" data-part="cup"><span>Races in this cup</span><ol class="tracks cup"></ol></div>
     <div class="field" data-part="custom"><span>Races in this cup</span><div class="races-editor"></div></div>
     <div class="cols">${seg('laps', 'Laps')}${seg('difficulty', 'CPU racers')}${seg('weather')}${seg('grace', 'Time left once somebody has finished')}</div>
-    <div class="switches">${sw('items', 'Power-ups', 'Item boxes and coins')}${sw('ghost', 'Ghost car', 'Drives the record lap')}${sw('catchUp', 'Catch-up', 'Helps players far behind')}${sw('sound', 'Sound', 'On the TV')}</div>
+    <div class="switches">${sw('items', 'Power-ups', 'Item boxes and coins')}${sw('ghost', 'Ghost car', 'Drives the record lap')}${sw('catchUp', 'Catch-up', 'Helps players far behind')}${sw('equal', 'Equal karts', 'No abilities')}${sw('sound', 'Sound', 'On the TV')}</div>
     <div class="cols">${seg('split', 'Screen with 2 players')}${seg('quality', 'Graphics')}</div>`;
   let cur = { ...DEFAULTS };
   const change = (c) => { update({ ...cur, ...c }); onChange(c); };

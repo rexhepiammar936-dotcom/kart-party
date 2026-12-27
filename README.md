@@ -69,6 +69,8 @@ Drive through a **?** box, then tap **ITEM**. Players further back get stronger 
 
 Each kart drives differently and has one special ability. CPU racers' karts work the same way.
 
+Turn on **Equal karts** (lobby settings or admin page) to make them all drive like a normal kart, without abilities.
+
 | Kart | Speed | Acceleration | Grip | Steering | Special ability |
 |---|---|---|---|---|---|
 | Clubman, good at everything | 3 | 3 | 3 | 3 | **Quick sparks:** drift boosts charge 30 % faster |

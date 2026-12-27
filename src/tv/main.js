@@ -174,7 +174,7 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto', grace: 20 }, store.get('kp_tv_opts', {}));
+const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto', grace: 20, equal: 'off' }, store.get('kp_tv_opts', {}));
 $('optMode').value = opts.mode;
 opts.races = cleanRaces(opts.races) || [...DEFAULT_RACES];
 const cupName = () => (opts.mode === 'custom' ? 'Custom Cup' : CUPS[opts.mode]?.name);
@@ -186,7 +186,7 @@ const syncMode = () => {
   if (!custom) openRaces(false);
 };
 $('optTrack').value = opts.track; $('optLaps').value = opts.laps; $('optDiff').value = opts.difficulty; $('optSplit').value = opts.split;
-$('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optQuality').value = opts.quality; $('optSound').value = sfx.muted ? 'off' : 'on';
+$('optItems').value = opts.items; $('optCatch').value = opts.catchUp; $('optEqual').value = opts.equal; $('optGhost').value = opts.ghost; $('optWeather').value = opts.weather; $('optQuality').value = opts.quality; $('optSound').value = sfx.muted ? 'off' : 'on';
 // ---- custom cup: race list (how many, which tracks, in what order) ----
 const TRACK_OPTS = [...$('optTrack').options].map((o) => [o.value, o.textContent]);
 const racesEd = createRaceEditor($('racesEditor'), TRACK_OPTS, (r) => { opts.races = [...r]; racesChanged(); });
@@ -207,7 +207,7 @@ addEventListener('pointerdown', (e) => { if (!$('racesPanel').hidden && !e.targe
 renderRaces();
 $('optMode').addEventListener('change', (e) => { if (e.target.value === 'custom') { openSettings(false); openRaces(true); } }); // pick the races right away
 
-for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather'], ['optQuality', 'quality']]) {
+for (const [id, key, num] of [['optTrack', 'track'], ['optLaps', 'laps', true], ['optDiff', 'difficulty'], ['optSplit', 'split'], ['optItems', 'items'], ['optCatch', 'catchUp'], ['optEqual', 'equal'], ['optMode', 'mode'], ['optGhost', 'ghost'], ['optWeather', 'weather'], ['optQuality', 'quality']]) {
   $(id).addEventListener('change', (e) => { opts[key] = num ? +e.target.value : e.target.value; store.set('kp_tv_opts', opts); syncMode(); updateStart(); });
 }
 syncMode();
@@ -218,6 +218,7 @@ function settingsSummary() {
   else if (opts.mode !== 'single') parts.push(cupName());
   if (opts.items === 'off') parts.push('No items');
   if (opts.weather !== 'day') parts.push($('optWeather').selectedOptions[0].textContent.replace(/ \(.*\)/, ''));
+  if (opts.equal === 'on') parts.push('Equal karts');
   if (opts.catchUp === 'on') parts.push('Catch-up');
   if (opts.ghost === 'off') parts.push('No ghost');
   if (sfx.muted) parts.push('Muted');
@@ -234,9 +235,9 @@ document.querySelectorAll('#settingsPanel select').forEach((el) => el.addEventLi
 settingsSummary();
 
 // ---- settings shared with the room / admin page ----
-const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', split: 'optSplit', sound: 'optSound', quality: 'optQuality' };
+const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', equal: 'optEqual', split: 'optSplit', sound: 'optSound', quality: 'optQuality' };
 const currentOpts = () => ({ mode: opts.mode, track: opts.track, laps: opts.laps, difficulty: opts.difficulty, items: opts.items, weather: opts.weather,
-  ghost: opts.ghost, catchUp: opts.catchUp, split: opts.split, quality: opts.quality, grace: opts.grace, sound: sfx.muted ? 'off' : 'on', races: opts.races });
+  ghost: opts.ghost, catchUp: opts.catchUp, equal: opts.equal, split: opts.split, quality: opts.quality, grace: opts.grace, sound: sfx.muted ? 'off' : 'on', races: opts.races });
 let lastSent = '';
 function reportOpts(force) {
   const o = currentOpts(), s = JSON.stringify(o);
@@ -315,7 +316,7 @@ function launch(gp) {
       game = new Game({
         container: $('game'), room, models, gp,
         onNext: (next) => { game = null; launch(next); },
-        options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off', quality: opts.quality, grace: opts.grace,
+        options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', equal: opts.equal === 'on', ghost: opts.ghost !== 'off', quality: opts.quality, grace: opts.grace,
           onSound: () => { $('optSound').value = sfx.muted ? 'off' : 'on'; settingsSummary(); reportOpts(); },
           weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
         onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); showGarage(); },

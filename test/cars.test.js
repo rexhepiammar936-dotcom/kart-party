@@ -49,6 +49,11 @@ test('Duchess is pulled along behind another kart, the others are not', () => {
   assert.equal(c.tow, 0);
 });
 
+test('equal karts: everybody drives the same normal kart, without abilities', () => {
+  const race = new RaceLogic(new TrackPath(TRACKS.meadow), { humans: new Set([0]), designs: ['retro', 'monster', 'compact', 'ion'], equal: true });
+  for (const k of race.karts) assert.deepEqual(k.spec, { top: 1, accel: 1, grip: 1, steer: 1 });
+});
+
 test('no kart is simply the best: a clean race takes about as long in each', () => {
   for (const id of ['meadow', 'city', 'volcano']) {
     const track = new TrackPath(TRACKS[id]);

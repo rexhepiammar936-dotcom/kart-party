@@ -37,7 +37,7 @@ export class RaceLogic {
       k.stuckT = 0; k.wrongT = 0; k.offT = 0; k.wrongWay = false; k.lapTimes = []; k.lapStart = 0;
       k.tryT = 0; k.idleT = 0; k.anchorX = null; k.anchorZ = 0; k.recoverT = 0; k.resetCd = 0; // see watchStuck()
       k.rec = []; k.recDirty = false; k.bestGhost = null; // ghost recording (see GHOST_DT)
-      if (opts.designs?.[slot]) k.spec = KARTS[opts.designs[slot]] || KARTS.classic; // players and CPUs alike
+      if (opts.designs?.[slot] && !opts.equal) k.spec = KARTS[opts.designs[slot]] || KARTS.classic; // players and CPUs alike
       k.weatherGrip = opts.grip || 1; // rain
       // Grid: two columns, humans in front so they start in view of each other.
       this.karts.push(k);
