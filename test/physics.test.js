@@ -131,6 +131,22 @@ test('drift: the rear swings out of the turn, the nose points into it, and it pa
   }
 });
 
+test('drift switch: full counter-steer switches sooner than a moderate one, and the exit boost still comes', () => {
+  const timeToSwitch = (steer) => {
+    const k = new Kart(0); k.hint = 0;
+    k.input = { steer: 0, accel: true, brake: false, drift: false }; runFlat(k, 8);
+    k.input.steer = 0.8; k.input.drift = true; runFlat(k, 1.7);
+    k.input.steer = steer;
+    let t = 0; while (k.driftDir === 1 && t < 1) { k.update(1 / 120, flat); t += 1 / 120; }
+    runFlat(k, 0.5);
+    k.input.drift = false; k.update(1 / 120, flat);
+    return [t, k.boostT];
+  };
+  const [slow, b1] = timeToSwitch(-0.55), [fast, b2] = timeToSwitch(-1);
+  assert.ok(fast < slow && fast <= 0.08 && slow < 0.2, `full lock ${fast.toFixed(3)} s, moderate ${slow.toFixed(3)} s`);
+  assert.ok(b1 > 0 && b2 > 0, 'the charge survives the switch and gives a boost');
+});
+
 test('drift switch: steering the other way while holding DRIFT swaps sides smoothly and keeps the charge', () => {
   for (const dir of [1, -1]) {
     const k = new Kart(0); k.hint = 0;
@@ -149,7 +165,7 @@ test('drift switch: steering the other way while holding DRIFT swaps sides smoot
     const sides = []; let maxYawStep = 0, prevYaw = k.visYaw, prevSpeed = Math.hypot(k.vx, k.vz), minSpeed = Infinity;
     for (let t = 0; t < 0.8; t += 1 / 120) {
       k.update(1 / 120, flat); sides.push(k.driftSide);
-      maxYawStep = Math.max(maxYawStep, Math.abs(k.visYaw - prevYaw)); prevYaw = k.visYaw;
+      maxYawStep = Math.max(maxYawStep, Math.abs(Math.atan2(Math.sin(k.visYaw - prevYaw), Math.cos(k.visYaw - prevYaw)))); prevYaw = k.visYaw;
       minSpeed = Math.min(minSpeed, Math.hypot(k.vx, k.vz));
     }
     assert.ok(k.drifting, 'still drifting after the switch');
@@ -166,7 +182,7 @@ test('drift switch: steering the other way while holding DRIFT swaps sides smoot
       k.update(1 / 120, flat);
       if (k.driftDir !== last) { switches++; last = k.driftDir; }
     }
-    assert.ok(switches <= 5, `at most one switch per ${KART.driftSwitchCooldown}s (got ${switches} in 2s)`);
+    assert.ok(switches <= Math.ceil(2 / KART.driftSwitchCooldown), `at most one switch per ${KART.driftSwitchCooldown}s (got ${switches} in 2s)`);
     assert.ok(Number.isFinite(k.x) && Math.abs(k.yawRate) < 1, 'stable');
     k.input.drift = false; k.update(1 / 120, flat);
     assert.ok(k.boostT > 0.5, 'release pays out the boost');

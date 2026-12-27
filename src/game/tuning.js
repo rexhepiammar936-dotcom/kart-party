@@ -41,8 +41,9 @@ export const KART = {
   driftYaw: 0.32,         // how far the body is turned into the drift (visual only)
   driftSwitchSteer: 0.5,  // steer this far the other way during a drift...
   driftSwitchHold: 0.12,  // ...for this long (s) to switch drift sides (lighter counter-steer just widens the line)
-  driftSwitchCooldown: 0.4, // min time between switches (s)
-  driftSwitchRate: 7,     // how fast the drift swings across to the new side (1/s); ~0.3 s for most of it
+  driftSwitchQuick: 1,    // full steering lock counts this much faster on top (1 = half the hold time)
+  driftSwitchCooldown: 0.3, // min time between switches (s)
+  driftSwitchRate: 8,     // how fast the drift swings across to the new side (1/s); ~0.25 s for most of it
   miniTurbo: [            // charge thresholds (s) → boost duration (s), spark colour
     { at: 0.75, boost: 0.7, color: 0x4fb8ff },
     { at: 1.5, boost: 1.1, color: 0xff9a2e },
@@ -146,6 +147,21 @@ export const TRACK = {
   offroadHalf: 13.2,      // grass strip ends here
   wallHalf: 13.2,         // barrier position (cars are held inside this minus their radius)
   samples: 2400,
+};
+
+// Chase camera. It never lags or swings; boosts widen the view a little.
+export const CAMERA = {
+  back: 10, up: 3.8, fov: 68, boostFov: 12, miniFov: 7, // metres, degrees
+  shake: 0.14,            // the strongest shake (explosion next to you), in metres
+  shakeFade: 2.6,         // how fast it dies out (1/s)
+};
+
+// Picture quality (lobby option). scale = resolution, auto = lower it when below ~60 frames/s.
+export const QUALITY = {
+  auto: { auto: true, scale: 1, antialias: true, shadows: true },
+  high: { auto: false, scale: 1, antialias: true, shadows: true },
+  low: { auto: false, scale: 0.7, antialias: false, shadows: false },
+  minScale: 0.55, lowerBelow: 53, raiseAbove: 57, raiseAfter: 12,
 };
 
 export const GHOST_DT = 0.1; // ghost lap sample interval (s)

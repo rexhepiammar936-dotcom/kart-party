@@ -133,7 +133,9 @@ export class Kart {
       // while still holding DRIFT. A small hop marks the switch, the charge is kept, and driftSide eases
       // across, so turning, sliding and the body angle all swing over smoothly instead of snapping.
       this.switchCd -= dt;
-      if (steer * this.driftDir < -KART.driftSwitchSteer) this.switchHoldT += dt; else this.switchHoldT = 0;
+      const against = -steer * this.driftDir;
+      if (against > KART.driftSwitchSteer) this.switchHoldT += dt * (1 + KART.driftSwitchQuick * (against - KART.driftSwitchSteer) / (1 - KART.driftSwitchSteer)); // full lock switches sooner
+      else this.switchHoldT = 0;
       if (this.switchHoldT >= KART.driftSwitchHold && this.switchCd <= 0) {
         this.driftDir = -this.driftDir;
         this.switchHoldT = 0;
