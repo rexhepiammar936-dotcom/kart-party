@@ -301,6 +301,7 @@ let itemNow = '';
 let itemEventAt = 0;
 let effect = null;          // {id, left, total, at}
 const ROLL = ROLL_IDS;
+const FX_ICON = { frozen: '❄️', spin: '💫', oil: '🛢️' };
 const RING_COLORS = { frozen: '#9fe3ff', star: '#ffd84a', shield: '#58d2ff', mushroom: '#ff9a2e', magnet: '#6fd6ff', spin: '#ff5a5a', oil: '#ff5a5a' };
 function setItem(it) {
   it = it || '';
@@ -311,7 +312,8 @@ function setItem(it) {
   btn.classList.toggle('rolling', it === '?');
   btn.classList.toggle('ready', !!it && it !== '?');
   $('itemIcon').textContent = it && it !== '?' ? ITEM_DEFS[it]?.icon || '?' : '';
-  $('itemName').textContent = !it ? 'ITEM' : it === '?' ? '' : it === 'bomb' ? 'Bomb (+BRAKE = back)' : ITEM_DEFS[it]?.name || it;
+  $('itemName').textContent = !it ? 'No item' : it === '?' ? '' : it === 'bomb' ? 'Bomb (+BRAKE = back)' : ITEM_DEFS[it]?.name || it;
+  btn.disabled = false; btn.setAttribute('aria-disabled', String(!it || it === '?'));
   btn.setAttribute('aria-label', it && it !== '?' ? `Use ${ITEM_DEFS[it]?.name}` : 'No item');
   if (it && it !== '?') vibrate([15, 25, 15]);
 }
@@ -338,17 +340,22 @@ function renderItemUi() {
   }
   btn.style.setProperty('--p', p.toFixed(3));
   if (effect) btn.style.setProperty('--ring-col', RING_COLORS[effect.id] || '#fff');
+  // Seconds left of the running effect, in the corner of the button
+  const txt = effect ? `${ITEM_DEFS[effect.id]?.icon || FX_ICON[effect.id] || ''} ${Math.ceil(p * effect.total)}s` : '';
+  const el = $('itemTime');
+  if (el.textContent !== txt) { el.textContent = txt; el.hidden = !txt; }
 }
 
 // ---------- drift direction ----------
 // Shown at once from the phone's own steering (same rule the TV uses: drift starts toward the side you
 // steer, switches after steering the other way past driftSwitchSteer for driftSwitchHold seconds),
 // then corrected by the TV's broadcast (which also tells the mini-turbo colour).
+let driftCharge = 0, driftLvl = 0;
 let driftShown = 0, driftPressAt = 0, switchHold = 0, lastSwitch = 0, tvDrift = 0, tvDriftAt = 0, lastDriftTick = 0;
 function updateDriftPrediction(mask) {
   const down = !!(mask & BTN.DRIFT);
   if (down && !driftPrev) driftPressAt = performance.now();
-  if (!down) driftShown = 0;
+  if (!down) { driftShown = 0; driftCharge = driftLvl = 0; }
   driftPrev = down;
 }
 let driftPrev = false;
@@ -357,13 +364,20 @@ function tickDrift() {
   const dt = Math.min(0.1, (now - (lastDriftTick || now)) / 1000);
   lastDriftTick = now;
   if (driftPrev) {
-    if (!driftShown && now - driftPressAt < 600 && Math.abs(steerNow) > KART.driftMinSteer) { driftShown = Math.sign(steerNow); lastSwitch = now; }
+    if (!driftShown && now - driftPressAt < 600 && Math.abs(steerNow) > KART.driftMinSteer) { driftShown = Math.sign(steerNow); lastSwitch = now; driftCharge = driftLvl = 0; }
     if (driftShown) {
-      if (steerNow * driftShown < -KART.driftSwitchSteer) switchHold += dt; else switchHold = 0;
+      const against = -steerNow * driftShown;
+      if (against > KART.driftSwitchSteer) switchHold += dt * (1 + KART.driftSwitchQuick * (against - KART.driftSwitchSteer) / (1 - KART.driftSwitchSteer)); else switchHold = 0;
       if (switchHold >= KART.driftSwitchHold && now - lastSwitch > KART.driftSwitchCooldown * 1000) { driftShown = -driftShown; switchHold = 0; lastSwitch = now; vibrate(10); }
+      // Mini-turbo charge, counted here with the TV's formula so the bar and the buzz come at once
+      driftCharge += dt * (0.55 + 0.45 * Math.max(0, steerNow * driftShown)) * (now - lastSwitch < 130 ? 0.3 : 1);
+      let lvl = 0;
+      KART.miniTurbo.forEach((m, i) => { if (driftCharge >= m.at) lvl = i + 1; });
+      if (lvl > driftLvl) vibrate(12 + lvl * 8);
+      driftLvl = lvl;
       // The TV says we're not drifting (too slow, on grass...) or drifting the other way: trust it.
       if (now - tvDriftAt < 700 && now - lastSwitch > 700) {
-        if (!tvDrift && now - driftPressAt > 900) driftShown = 0;
+        if (!tvDrift && now - driftPressAt > 900) { driftShown = 0; driftCharge = driftLvl = 0; }
         else if (tvDrift && Math.sign(tvDrift) !== driftShown) driftShown = Math.sign(tvDrift);
       }
     }
@@ -371,7 +385,11 @@ function tickDrift() {
   const el = $('driftInd');
   el.hidden = !driftShown;
   if (driftShown) {
-    const lvl = Math.max(0, Math.abs(tvDrift) - 1);
+    // Trust the TV when it is a level off for a while (it may have been slower or faster to start)
+    const tvLvl = Math.max(0, Math.abs(tvDrift) - 1);
+    if (now - tvDriftAt < 400 && now - driftPressAt > 900 && tvDrift && tvLvl > driftLvl) { driftLvl = tvLvl; driftCharge = Math.max(driftCharge, KART.miniTurbo[tvLvl - 1].at); }
+    const lvl = driftLvl, next = KART.miniTurbo[lvl], from = lvl ? KART.miniTurbo[lvl - 1].at : 0;
+    el.style.setProperty('--charge', next ? Math.max(0, Math.min(1, (driftCharge - from) / (next.at - from))).toFixed(2) : 1);
     const txt = driftShown > 0 ? 'DRIFT ▶▶' : '◀◀ DRIFT';
     if (el.textContent !== txt) el.textContent = txt;
     el.style.setProperty('--dcol', lvl ? '#' + KART.miniTurbo[lvl - 1].color.toString(16).padStart(6, '0') : '#fff');
@@ -396,7 +414,7 @@ function bindButton(el, name, allow) {
 document.querySelectorAll('.pbtn:not(.item)').forEach((el) => bindButton(el, el.dataset.btn));
 bindButton($('itemBtn'), 'ITEM', () => {
   // Only an item in hand can be used; otherwise the button is disabled (sends nothing).
-  if (!itemNow || itemNow === '?') { vibrate(8); return false; }
+  if (!itemNow || itemNow === '?') { vibrate(8); if (!itemNow) { const b = $('itemBtn'); b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); } return false; }
   fireAnim();
   return true;
 });
