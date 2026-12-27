@@ -161,7 +161,9 @@ export const QUALITY = {
   auto: { auto: true, scale: 1, antialias: true, shadows: true },
   high: { auto: false, scale: 1, antialias: true, shadows: true },
   low: { auto: false, scale: 0.7, antialias: false, shadows: false },
-  minScale: 0.55, lowerBelow: 53, raiseAbove: 57, raiseAfter: 12,
+  minScale: 0.55, lowerBelow: 53, raiseAbove: 57, raiseAfter: 6,
+  settle: 6,              // seconds after the start before auto judges the speed (the computer is still warming up)
+  giveUp: 20,             // seconds before trying again when a lower resolution didn't help
 };
 
 export const GHOST_DT = 0.1; // ghost lap sample interval (s)

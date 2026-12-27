@@ -74,7 +74,7 @@ export class Game {
     this.renderer.shadowMap.enabled = this.q.shadows;
     this.renderer.setClearColor(sky);
     container.appendChild(this.renderer.domElement);
-    this.dyn = { scale: 1, t: 0, n: 0, hold: 3, wait: QUALITY.raiseAfter };
+    this.dyn = { scale: 1, t: 0, n: 0, hold: QUALITY.settle, wait: QUALITY.raiseAfter };
 
     // Scene
     this.scene = new THREE.Scene();
@@ -332,13 +332,21 @@ export class Game {
     d.t += dt; d.n++;
     if (d.t < 1.5) return;
     const fps = d.n / d.t; d.t = d.n = 0;
+    // Did the last step down help? If not, the resolution isn't the problem: take it back and leave it alone for a while.
+    if (d.before && fps < QUALITY.lowerBelow && fps < d.before.fps * 1.08) {
+      d.scale = d.before.scale; d.before = null; d.hold = QUALITY.giveUp;
+      this.setResolution();
+      return;
+    }
+    const was = { fps, scale: d.scale };
+    d.before = null;
     if (fps < QUALITY.lowerBelow && d.scale > QUALITY.minScale) {
       if (d.raised) { d.wait = Math.min(120, d.wait * 2); d.raised = false; }
-      d.scale = Math.max(QUALITY.minScale, d.scale * Math.max(0.8, Math.sqrt(fps / 60))); d.good = 0;
+      d.scale = Math.max(QUALITY.minScale, d.scale * Math.max(0.8, Math.sqrt(fps / 60))); d.good = 0; d.before = was;
     } else if (fps > QUALITY.raiseAbove && d.scale < 1) {
       d.good = (d.good || 0) + 1.5;
       if (d.good < d.wait) return;
-      d.scale = Math.min(1, d.scale + 0.08); d.good = 0; d.raised = true;
+      d.scale = Math.min(1, d.scale + 0.12); d.good = 0; d.raised = true;
     } else return;
     d.hold = 1;
     this.setResolution();

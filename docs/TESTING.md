@@ -316,7 +316,9 @@ Drawing work for one frame with 4 players at 1920×1080, measured in headless Ch
 
 | Item | Status |
 |---|---|
-| Frames per second on the TV computer | **needs manual test by you** (the test machine has no graphics card, so its frame rate says nothing) |
+| Frames per second, live site on a real computer (AMD Radeon 860M, 75 Hz screen), City, 4 players | tested: 75 steady for 20 s by day at 1024×768 and for 10 s at night at 1.75 M pixels; worst frame 22 ms |
+| The very first run after the update on that computer | about 25 frames/s for the 10 s measured, with one 0.96 s hitch; did not come back in later runs. Cause not confirmed (likely first-time shader preparation) |
+| Frames per second on your TV computer, full screen | needs manual test by you |
 | JavaScript time per frame, City night, 4 players, same script before and after | tested (12.1 → 7.3 ms on the slow test machine; City day about the same, 10.3 → 9.2 ms, within noise) |
 | Rematches no longer leak (was +4 geometries each) | tested (6 rematches on 5 tracks: count stays the same) |
 | Three-race cup with one real phone page and three simulated phones: loading screen, races, podium hold, next race, back to lobby, start again; one WebGL context throughout; no console errors | tested (browser; races fast-forwarded) |
@@ -324,5 +326,5 @@ Drawing work for one frame with 4 players at 1920×1080, measured in headless Ch
 | Turbo ×3: three taps, phone button follows each one | tested (browser phone; before, the button went dead after the first tap until the next broadcast) |
 | Quick ITEM taps between two frames are not lost | tested (browser phone on a very slow TV page) |
 | Drift side switch without releasing DRIFT, sooner with full lock, charge kept, boost on release | tested (unit tests; browser phone and TV) |
-| Auto graphics lowers and raises the resolution | tested (simulated frame rates) |
+| Auto graphics lowers the resolution when that helps, undoes a step that doesn't, and raises it again | tested (simulated frame rates) |
 | Look, feel, vibration, camera shake, sound level | **needs manual test by you** |
