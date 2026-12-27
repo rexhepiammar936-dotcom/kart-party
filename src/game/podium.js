@@ -5,6 +5,15 @@
 import * as THREE from 'three';
 import { Particles } from './particles.js';
 
+// The name boards float above the cars; the big screen hangs higher, and its text keeps to the part that the
+// boards can't reach from any camera position. So the two never overlap, whatever the window size.
+const SCREEN_Y = 11.6, BOARD_UP = 3.3;
+const FONT = '"Saira Variable", system-ui, sans-serif';
+/** Text that shrinks until it fits `max` pixels. */
+function fitText(g, text, x, y, max, size, weight) {
+  do { g.font = `${weight} ${size}px ${FONT}`; size -= 2; } while (g.measureText(text).width > max && size > 18);
+  g.fillText(text, x, y);
+}
 const STEPS = [
   { x: 0, h: 2.2, color: 0xe2b23a, label: '1' },
   { x: -6.2, h: 1.45, color: 0xb9c3d1, label: '2' },
@@ -94,18 +103,18 @@ export class Podium {
     const plinth = new THREE.Mesh(keep(new THREE.BoxGeometry(1.4, 0.9, 1.4)), keep(new THREE.MeshStandardMaterial({ color: 0x1a1a22, roughness: 0.4 })));
     plinth.position.y = -0.45; trophy.add(plinth);
     trophy.position.set(3.3, 0.6 + STEPS[0].h + 0.9, 2.2);
-    trophy.scale.setScalar(0.9);
+    trophy.scale.setScalar(0.72);
     scene.add(trophy);
     this.trophy = trophy;
     // Big screen behind the stage
     this.screenMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff }));
     const screen = new THREE.Mesh(keep(new THREE.PlaneGeometry(26, 9)), this.screenMat);
-    screen.position.set(0, 9.5, -9);
+    screen.position.set(0, SCREEN_Y, -9);
     const frame = new THREE.Mesh(keep(new THREE.BoxGeometry(27, 10, 0.6)), keep(new THREE.MeshStandardMaterial({ color: 0x15171f, metalness: 0.5, roughness: 0.5 })));
-    frame.position.set(0, 9.5, -9.35);
+    frame.position.set(0, SCREEN_Y, -9.35);
     for (const x of [-11, 11]) {
-      const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.8, 5, 0.8)), frame.material);
-      leg.position.set(x, 2.5, -9.35); scene.add(leg);
+      const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.8, SCREEN_Y - 4.5, 0.8)), frame.material);
+      leg.position.set(x, (SCREEN_Y - 4.5) / 2, -9.35); scene.add(leg);
     }
     scene.add(frame, screen);
     this.title = title;
@@ -140,11 +149,15 @@ export class Podium {
       board.material.map = canvasTex(512, 128, (g, w, h) => {
         g.fillStyle = '#0d1020d8'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 28); g.fill();
         g.fillStyle = p.color; g.beginPath(); g.arc(64, h / 2, 26, 0, 7); g.fill();
-        g.fillStyle = '#fff'; g.font = '800 54px system-ui, sans-serif'; g.textBaseline = 'middle';
-        g.fillText(`${['1st', '2nd', '3rd'][i]}  ${p.name}`.slice(0, 18), 110, h / 2 + 3);
+        g.textBaseline = 'middle';
+        // Place in amber, then the name, made smaller until it fits the board
+        g.font = `italic 900 52px ${FONT}`; g.fillStyle = '#ffd34a';
+        const place = ['1st', '2nd', '3rd'][i], x0 = 106, x1 = x0 + g.measureText(place).width + 20;
+        g.fillText(place, x0, h / 2 + 3);
+        g.fillStyle = '#fff'; fitText(g, p.name, x1, h / 2 + 3, w - x1 - 24, 52, 800);
       });
       board.material.needsUpdate = true;
-      board.position.set(s.x, 0.6 + s.h + 3.6, 0);
+      board.position.set(s.x, 0.6 + s.h + BOARD_UP, 0);
       board.visible = true;
       return { obj: o, phase: i };
     });
@@ -162,10 +175,10 @@ export class Podium {
         g.fillRect(x, y, 24, 24); g.fillRect(W - 72 + x, y, 24, 24);
       }
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#ffd84a'; g.font = '800 46px system-ui, sans-serif'; g.fillText(this.title || 'WINNER', W / 2, 70);
-      g.fillStyle = w?.color || '#fff'; g.font = '900 120px system-ui, sans-serif';
-      g.shadowColor = '#000a'; g.shadowBlur = 18; g.fillText(w ? w.name : '', W / 2, 200);
-      g.shadowBlur = 0; g.fillStyle = '#ffffffcc'; g.font = '700 40px system-ui, sans-serif'; g.fillText('🏆 WINNER', W / 2, 305);
+      g.fillStyle = '#ffd84a'; fitText(g, this.title, W / 2, 52, W - 190, 40, 750);
+      g.fillStyle = w?.color || '#fff'; 
+      g.shadowColor = '#000a'; g.shadowBlur = 18; fitText(g, w ? w.name : '', W / 2, 238, W - 190, 128, 900);
+      g.shadowBlur = 0; g.fillStyle = '#ffffff'; fitText(g, '🏆 WINNER 🏆', W / 2, 130, W - 190, 62, 900);
     });
     this.screenMat.needsUpdate = true;
     this.t = 0;
@@ -190,7 +203,8 @@ export class Podium {
     const cam = this.camera;
     cam.aspect = W / H; cam.updateProjectionMatrix();
     const halfW = 22 / Math.max(0.36, Math.min(0.6, free)) / 2; // the stage with a margin (x -12..10) fills the free part
-    const dist = halfW / (Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 2;
+    const fit = halfW / (Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 2;
+    const dist = Math.max(29, fit); // wide windows: far enough back to see the whole screen
     const sway = Math.sin(t * 0.35) * 1.5;
     const lookX = -12 + halfW;
     cam.position.set(lookX + sway, 7 + Math.sin(t * 0.25), dist);

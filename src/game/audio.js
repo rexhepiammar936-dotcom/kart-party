@@ -7,7 +7,7 @@ export const SOUND_ENABLED = true;
 // Only these effects play (the rest of RECIPES stays available but silent). Kept to the ones that tell
 // you something happened, so four players don't make a wall of noise.
 const ENABLED = new Set(['box', 'got', 'boost', 'miniturbo', 'rocket', 'explosion', 'pop', 'spin', 'slip', 'shieldOn', 'shieldPop', 'star', 'coin', 'countdown', 'go', 'finish',
-  'use', 'throw', 'drop', 'magnet', 'driftSwitch', 'freeze', 'charge1', 'charge2', 'charge3', 'lastLap']);
+  'use', 'throw', 'drop', 'magnet', 'driftSwitch', 'freeze', 'charge1', 'charge2', 'charge3', 'lastLap', 'tick']);
 
 export class Sfx {
   constructor() {
@@ -200,5 +200,6 @@ const RECIPES = {
   charge1: { vol: 0.16, play(s, t, o) { s.tone('triangle', NOTE(76), NOTE(79), t, 0.09, 0.4, o); return 0.1; } },
   charge2: { vol: 0.18, play(s, t, o) { s.tone('triangle', NOTE(81), NOTE(84), t, 0.09, 0.4, o); return 0.1; } },
   charge3: { vol: 0.2, play(s, t, o) { s.tone('triangle', NOTE(86), NOTE(91), t, 0.14, 0.4, o); return 0.16; } },
+  tick: { vol: 0.3, play(s, t, o) { s.tone('square', NOTE(76), NOTE(76), t, 0.07, 0.4, o); return 0.1; } },
   lastLap: { vol: 0.32, play(s, t, o) { [79, 79, 84].forEach((n, i) => s.tone('triangle', NOTE(n), NOTE(n), t + i * 0.12, 0.14, 0.45, o)); return 0.5; } },
 };

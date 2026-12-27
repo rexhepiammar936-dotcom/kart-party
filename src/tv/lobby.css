@@ -172,3 +172,6 @@
 .results-card span { display: none; font-size: 0.8rem; color: var(--dim); line-height: 1.25; margin-top: 0.15rem; }
 .results-card small { display: block; margin-top: 0.25rem; font-size: 0.78rem; font-weight: 700; color: var(--amber); word-break: break-all; }
 .results-card:focus-visible { outline: 0.15rem solid var(--amber); outline-offset: 0.2rem; }
+
+/* network numbers on the player cards: only with the D overlay */
+.slots:not(.debug-on) .meta { display: none; }

@@ -18,11 +18,13 @@ export const sfx = new Sfx();
 const ITEM_SOUND = { turbo3: 'boost', turbo2: 'boost', turbo1: 'boost', snowball: 'throw', mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
 const HIT_SOUND = { oil: 'slip', banana: 'spin', snowball: 'freeze' };
 import { BTN, PLAYER_COLORS , CAR_TYPES } from '../shared/config.js';
+import { TUTORIAL_HTML } from '../shared/tutorial.js';
 import { layoutViewports } from './game-layout.js';
 export { layoutViewports };
 
 const CPU_NAMES = ['Bolt', 'Nova', 'Pip', 'Rex'];
 const INTRO_SECONDS = 3.5;
+const TUTORIAL_SECONDS = 5; // shown before the fly-over title when someone plays for the first time
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const smooth = (u) => u * u * (3 - 2 * u);
 const ROLL_ICONS = ROLL_IDS;
@@ -120,6 +122,10 @@ export class Game {
     this.center = document.createElement('div');
     this.center.className = 'hud-center';
     this.hud.appendChild(this.center);
+    this.endsEl = document.createElement('div');   // "RACE ENDS IN 20"
+    this.endsEl.className = 'hud-ends';
+    this.endsEl.innerHTML = '<span>Race ends in</span><b></b><i><u></u></i>';
+    this.hud.appendChild(this.endsEl);
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'hud-toast';
     this.hud.appendChild(this.toastEl);
@@ -149,7 +155,8 @@ export class Game {
     this.humans = this.room.players.map((p, i) => (p?.connected ? i : -1)).filter((i) => i >= 0);
     // Starting grid: random for the first race; after that, the finishing order of the last race
     // (a rematch here, or the next race of a cup via this.gp.grid).
-    const grid = this.lastOrder || this.gp?.grid || shuffle([0, 1, 2, 3]);
+    const grid = this.keepGrid || this.lastOrder || this.gp?.grid || shuffle([0, 1, 2, 3]);
+    this.keepGrid = null; this.grid = grid;
     this.race = new RaceLogic(this.track, {
       grid, trial: this.opts.mode === 'trial',
       laps: this.opts.laps, difficulty: this.opts.difficulty, humans: new Set(this.humans), items: this.opts.items !== false,
@@ -170,6 +177,7 @@ export class Game {
     this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial / CPUs off: no CPU cars
     if (this.itemVis) for (const o of this.kartObjs) this.itemVis.decorate(o);
     this.introT = this.introDur = INTRO_SECONDS; // camera fly-over before the countdown
+    this.startTutorial();
     this.lastItemSent = [null, null, null, null];
     this.cameras = this.humans.map(() => new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.4, this.atmo.w.fog[1] + 60)); // nothing is visible past the fog
     this.tapped.fill(0);
@@ -181,8 +189,11 @@ export class Game {
     this.renderer.compile(this.scene, this.cameras[0] || new THREE.PerspectiveCamera()); // no shader hiccups in the race
     this.lastCd = null;
     this.results = null;
-    this.paused = false;
+    this.setPaused(false);
+    this.hud.classList.add('intro');  // race HUD stays hidden during the fly-over
+    this.endShown = null; this.endsEl.className = 'hud-ends';
     this.hud.classList.remove('dim');
+    this.room.raceInfo = {};
     this.room.setState('racing');
     this.toast('');
     this.ghostLabel = '';
@@ -365,7 +376,7 @@ export class Game {
     let dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (this.introT > 0) {
-      this.introT = Math.max(0, this.introT - dt); // the race clock waits for the fly-over
+      if (!this.paused) this.introT = Math.max(0, this.introT - dt); // the race clock waits for the fly-over
     } else if (!this.paused && this.race.state !== 'finished') {
       this.acc += dt;
       while (this.acc >= STEP) { this.snap(); this.race.update(STEP, (s) => this.inputFor(s)); this.acc -= STEP; }
@@ -379,9 +390,13 @@ export class Game {
 
   handleRaceEvents() {
     const r = this.race;
+    this.updateEndCountdown();
+    if (this.tutorial) this.updateTutorial();
+    if (this.introT > INTRO_SECONDS) { if (this.center._intro !== 'tut') { this.center._intro = 'tut'; this.center.innerHTML = ''; } return; }
+    if (this.introT <= 0) this.hud.classList.remove('intro'); // fades in with the 3-2-1
     if (this.introT > 0) {
       const gpLine = this.gp ? `${this.gp.name} · Race ${this.gp.index + 1} of ${this.gp.tracks.length}` : `${r.laps} lap${r.laps > 1 ? 's' : ''}`;
-      const html = `${this.track.def.name}<small>${gpLine}${this.opts.weather && this.opts.weather !== 'day' ? ' · ' + WEATHER[this.opts.weather].name : ''}</small>`;
+      const html = `${this.track.def.name}<small>${gpLine}${this.opts.weather && this.opts.weather !== 'day' ? ', ' + WEATHER[this.opts.weather].name.toLowerCase() : ''}</small>`;
       if (this.center._intro !== html) { this.center.innerHTML = html; this.center._intro = html; this.center.className = 'hud-center intro'; }
       return;
     }
@@ -410,6 +425,12 @@ export class Game {
         this.room.event(e.slot, { fin: r.karts[e.slot].position, haptic: [60, 60, 60, 60, 200] });
       }
       if (e.type === 'lap' && r.karts[e.slot].human && e.lap === r.laps) { this.flashMsg(e.slot, 'FINAL LAP'); sfx.play('lastLap', 0.9); }
+      if (e.type === 'respawn' && r.karts[e.slot].human) {
+        this.flashMsg(e.slot, 'Car reset');
+        sfx.play('drop', 0.8);
+        if (!r.karts[e.slot].cpuControl) this.room.event(e.slot, { rst: e.auto ? 'auto' : 'ok', haptic: [40, 40, 40] });
+        this.kartObjs[e.slot].skid = [null, null];
+      }
       if (e.type === 'raceOver') this.showResults();
     }
     r.events.length = 0;
@@ -435,7 +456,7 @@ export class Game {
           pos: k.position, lap: r.displayLap(k), laps: r.laps,
           item: k.item || (k.itemRollT > 0 ? '?' : ''),
           fx: fx ? fx[0] : '', fxT: fx ? Math.ceil(fx[1] * 10) : 0, fxD: fx ? Math.round(fx[2] * 10) : 0,
-          drift: k.drifting ? k.driftDir * (k.driftLevel + 1) : 0, coins: k.coins || 0,
+          drift: k.drifting ? k.driftDir * (k.driftLevel + 1) : 0, coins: k.coins || 0, stuck: k.stuckIn != null ? Math.ceil(k.stuckIn) : 0,
         });
       }
     }
@@ -541,6 +562,7 @@ export class Game {
       // Wheels roll with the car's speed; front wheels follow the steering.
       o.spin = (o.spin + (this.paused ? 0 : k.speed * dt) / WHEEL_RADIUS) % (Math.PI * 2);
       for (const name in o.wheels) { const w = o.wheels[name]; w.rotation.x = o.spin; if (name[0] === 'f') w.rotation.y = o.steer; }
+      o.root.visible = !(k.recoverT > 0) || Math.sin(k.recoverT * 22) > -0.4; // blinks while it is being put back
       o.flame.visible = k.boostT > 0;
       if (o.flame.visible) {
         const big = k.itemBoostT > 0 ? 1.45 : 1;
@@ -703,9 +725,10 @@ export class Game {
     const lapHtml = k.finished ? 'Finished!' : `<small>LAP</small> ${r.displayLap(k)}/${r.laps}`;
     if (h.cache.lap !== lapHtml) { h.lap.innerHTML = lapHtml; h.cache.lap = lapHtml; }
     put(h.speed, 'speed', `${Math.round(Math.abs(k.speed) * 3.6)} km/h`);
-    put(h.warn, 'warn', k.wrongWay && !k.finished ? 'WRONG WAY' : r.items?.objects.some((o) => o.type === 'rocket' && o.target === k.slot && Math.hypot(o.x - k.x, o.z - k.z) < 45) ? 'ROCKET!' : '');
+    put(h.warn, 'warn', k.wrongWay && !k.finished ? 'WRONG WAY' : k.stuckIn != null && !k.finished ? `STUCK? RESET IN ${Math.max(1, Math.ceil(k.stuckIn))}` : r.items?.objects.some((o) => o.type === 'rocket' && o.target === k.slot && Math.hypot(o.x - k.x, o.z - k.z) < 45) ? 'ROCKET!' : '');
     const cpu = k.human && k.cpuControl && !k.finished;
     if (h.cache.cpu !== cpu) { h.cache.cpu = cpu; h.el.classList.toggle('cpu', cpu); }
+    if (h.cache.fin !== k.finished) { h.cache.fin = k.finished; h.el.classList.toggle('fin', k.finished); }
     const rush = k.boostT > 0 && !this.paused;
     if (h.cache.rush !== rush) { h.cache.rush = rush; h.el.classList.toggle('rush', rush); }
     // Lap time (current lap, or the race time once finished) and best lap
@@ -852,6 +875,7 @@ export class Game {
 
   phoneButtons({ slot, buttons, changed }) {
     const pressed = changed & buttons;
+    if (pressed & BTN.RESET && !this.paused && this.humans.includes(slot) && !this.race.requestReset(slot)) this.room.event(slot, { rst: 'no' });
     if (this.race.state === 'racing' && !this.paused) this.tapped[slot] |= pressed & BTN.ITEM;
     // Players can't pause: only the host can (P on the TV keyboard). A pause bit from a phone is ignored.
     if (this.results && !this.resultsLocked()) {
@@ -860,17 +884,108 @@ export class Game {
     }
   }
 
-  togglePause(who) {
-    this.paused = !this.paused;
-    this.center.className = this.paused ? 'hud-center paused' : 'hud-center';
-    this.center.innerHTML = this.paused ? `Paused${who ? ` by ${who}` : ''}<small>Press pause again to continue</small>` : '';
-    this.last = performance.now();
+  // ---- "RACE ENDS IN 20": from the first finisher until the race closes ----
+  updateEndCountdown() {
+    const left = this.race.endsIn, info = this.room.raceInfo;
+    const n = left == null ? null : Math.ceil(left);
+    if (n == null) delete info.end; else info.end = Math.ceil(left * 10); // tenths, on every broadcast
+    if (n === this.endShown) return;
+    if (n != null && this.endShown == null) this.room.event(-1, { end: Math.ceil(left * 10), haptic: [60, 60, 60] }); // phones start at once
+    this.endShown = n;
+    const el = this.endsEl, last = n != null && n <= RACE.endWarn;
+    el.className = 'hud-ends' + (n > 0 ? ' on' : '') + (last ? ' last' : n != null && n <= 10 ? ' soon' : '');
+    if (!n) return;
+    el.querySelector('b').textContent = n;
+    el.querySelector('u').style.width = `${(n / RACE.finishGrace) * 100}%`;
+    if (last) { el.querySelector('b').animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); sfx.play('tick'); }
+  }
+
+  // ---- first race: how DRIFT and ITEM work (TV card; new players also get it on their phone) ----
+  startTutorial() {
+    this.tutorial?.el.remove(); this.tutorial = null;
+    const fresh = this.humans.filter((s) => this.room.players[s].fresh);
+    if (!fresh.length) return;
+    this.introT = this.introDur = INTRO_SECONDS + TUTORIAL_SECONDS;
+    const el = document.createElement('div');
+    el.className = 'tut';
+    el.innerHTML = TUTORIAL_HTML(!!this.race.items);
+    this.hud.appendChild(el);
+    this.tutorial = { el, fresh, drawn: 0 };
+  }
+
+  updateTutorial() {
+    const { el, fresh } = this.tutorial;
+    // The first picture of a race can take a moment; phones start their card when the TV's is really on screen.
+    if (++this.tutorial.drawn === 3) for (const s of fresh) { this.room.players[s] && (this.room.players[s].fresh = false); this.room.event(s, { tut: TUTORIAL_SECONDS, items: this.race.items ? 1 : 0 }); }
+    if (this.introT > INTRO_SECONDS) return;
+    this.tutorial = null;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 400);
+  }
+
+  // ---- pause menu: only the host's keyboard opens it (Esc or P). Everyone waits; phones say so. ----
+  setPaused(on) {
+    if (this.paused === on) return;
+    this.paused = on;
+    this.last = performance.now(); // the time spent in the menu never reaches the race clock
+    if (on) this.room.raceInfo.pz = 1; else delete this.room.raceInfo.pz;
+    this.room.event(-1, { pz: on ? 1 : 0 });
+    this.tapped.fill(0);
+    this.menu?.remove(); this.menu = null;
+    if (on) this.openMenu();
+  }
+
+  openMenu() {
+    const m = this.menu = document.createElement('div');
+    m.className = 'pause';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Race paused');
+    this.container.appendChild(m);
+    const page = (title, text, items, focus = 0) => {
+      m.innerHTML = `<div class="pause-card"><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}<div class="pause-list">${items.map(([label, , cls]) => `<button class="${cls || ''}">${label}</button>`).join('')}</div>
+        <small><kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>Enter</kbd> select, <kbd>Esc</kbd> ${this.menuBack ? 'back' : 'resume'}</small></div>`;
+      m.querySelectorAll('button').forEach((b, i) => { b.onclick = items[i][1]; b.onpointerenter = () => b.focus(); });
+      m.querySelectorAll('button')[focus].focus();
+    };
+    const main = (focus = 0) => {
+      this.menuBack = null;
+      page('Paused', `${this.track.def.name}${this.gp ? `, race ${this.gp.index + 1} of ${this.gp.tracks.length}` : ''}`, [
+        ['Resume', () => this.setPaused(false), 'go'],
+        ['Restart race', () => ask('Restart the race?', this.gp ? 'This race starts again from the grid. Cup points stay.' : 'Everyone goes back to the grid.', 'Restart race', () => this.restart(), 1)],
+        [`Sound: ${sfx.muted ? 'off' : 'on'}`, () => { sfx.toggleMute(); this.opts.onSound?.(); main(2); }],
+        ['Return to lobby', () => ask('Return to the lobby?', this.gp ? 'The cup ends here and its points are lost.' : 'This race is not saved.', 'Return to lobby', () => this.exit(), 3)],
+      ], focus);
+    };
+    const ask = (title, text, yes, act, from) => {
+      this.menuBack = () => main(from);
+      page(title, text, [['No, go back', () => main(from)], [yes, act, 'risky']]);
+    };
+    main();
+  }
+
+  /** Same race again from the same grid. */
+  restart() {
+    this.setPaused(false);
+    this.keepGrid = this.grid;
+    this.center.innerHTML = '';
+    this.start();
+  }
+
+  menuKey(e) {
+    const btns = [...this.menu.querySelectorAll('button')], at = btns.indexOf(document.activeElement);
+    if (e.key === 'Escape') this.menuBack ? this.menuBack() : this.setPaused(false);
+    else if (e.key === 'p' || e.key === 'P') this.setPaused(false);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') btns[(at + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length].focus();
+    else if (e.key === 'Enter' && at < 0) btns[0].focus();
+    else return;                                   // Enter/Space on a focused button is a normal click
+    e.preventDefault();
   }
 
   key(e) {
+    if (e.repeat && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) return; // held down: once is enough
+    if (this.menu) return this.menuKey(e);
+    if (!this.results && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); this.setPaused(true); return; }
     if (this.introT > 0 && e.key === 'Enter') { this.introT = 0; return; } // Enter on the TV skips the fly-over
-    if (e.key === 'p' || e.key === 'P') this.togglePause('the host');
-    if (e.key === 'm' || e.key === 'M') this.toast(sfx.toggleMute() ? 'Sound off (M)' : 'Sound on (M)', 1500);
+    if (e.key === 'm' || e.key === 'M') { this.toast(sfx.toggleMute() ? 'Sound off (M)' : 'Sound on (M)', 1500); this.opts.onSound?.(); }
     if (e.key === '[' || e.key === ']') {
       this.opts.renderScale = Math.max(0.5, Math.min(1.5, (this.opts.renderScale || 1) + (e.key === ']' ? 0.1 : -0.1)));
       this.resize();
@@ -880,11 +995,13 @@ export class Game {
       if (this.resultsLocked()) return; // the podium stays for RACE.podiumHold seconds, whatever is pressed
       if (e.key === 'Enter') this.gp ? this.nextCupRace(this.gp.index === this.gp.tracks.length - 1) : this.rematch();
       if (e.key === 'Escape') this.exit();
-    } else if (e.key === 'Escape' && confirm('Leave the race and go back to the lobby?')) this.exit();
+    }
   }
 
   showResults() {
     this.room.setState('results');
+    // The phones' own Results sheet: this race's order (the full records page opens inside it)
+    this.room.event(-1, { res: { track: this.track.def.name, rows: this.race.results().map((x) => [x.slot, this.names[x.slot], this.colors[x.slot], x.finished ? x.time : null, x.bestLap]) } });
     this.lastOrder = this.race.results().map((x) => x.slot); // next race's grid
     if (this.gp) this.gp.grid = this.lastOrder;
     this.showPodium();
@@ -1093,6 +1210,8 @@ export class Game {
   }
 
   destroy() {
+    this.menu?.remove(); this.menu = null;
+    this.room.raceInfo = {};
     clearTimeout(this.holdT);
     this.podium?.dispose();
     this.disposeKarts();

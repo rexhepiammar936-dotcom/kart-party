@@ -40,7 +40,7 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .vp-msg { position: absolute; left: 50%; top: 18%; transform: translateX(-50%) scale(.8); font-size: 2em; font-weight: 900; color: var(--accent); opacity: 0; transition: .25s; white-space: nowrap; }
 .vp-msg.show { opacity: 1; transform: translateX(-50%) scale(1); }
 .vp.cpu::after { content: 'Disconnected, CPU driving'; position: absolute; left: 50%; top: 40%; transform: translateX(-50%); font-size: 0.85em; z-index: 1; background: #000a; padding: 0.3em 0.8em; border-radius: 0.4em; font-weight: 700; white-space: nowrap; }
-@keyframes blink { 50% { opacity: 0.2; } }
+@keyframes blink { 50% { opacity: 0.5; } }
 .spare { position: absolute; background: #24262d; display: flex; align-items: center; justify-content: center; gap: 1.5em; }
 .standings { margin: 0; padding-left: 1.6em; font-size: 1.3em; font-weight: 700; line-height: 1.7; }
 .standings i { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; margin-right: 0.4em; }
@@ -209,3 +209,44 @@ kbd { background: var(--panel); padding: 0.1rem 0.4rem; border-radius: 0.3rem; }
 .results.cup td, .results.cup th { padding: 0.4rem 0.35rem; }
 .results.cup h2 { font-size: clamp(1.5rem, 2.4vw, 2.4rem); }
 .cup-cols { gap: 1.2rem; }
+
+/* ---- race closes 20 s after the first finisher ---- */
+.hud-ends { position: absolute; left: 50%; top: 1.2%; transform: translate(-50%, -140%); z-index: 4; display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 0.45em;
+  font-size: clamp(1.1rem, 2.6vw, 3.2rem); font-weight: 850; font-style: italic; text-transform: uppercase; white-space: nowrap; color: #fff; background: #24262df2; border-radius: 0.2em; padding: 0.12em 0.5em 0.3em; opacity: 0; transition: transform .3s ease-out, opacity .3s, background-color .2s; box-shadow: 0 0.15em 0.6em #0007; }
+.hud-ends.on { transform: translate(-50%, 0); opacity: 1; }
+.hud-ends b { font-size: 1.5em; line-height: 1.05; min-width: 1.25em; text-align: center; font-weight: 900; color: #f6b81a; font-variant-numeric: tabular-nums; }
+.hud-ends i { grid-column: 1 / -1; height: 0.16em; background: #ffffff2e; overflow: hidden; }
+.hud-ends u { display: block; height: 100%; background: #f6b81a; transition: width 1s linear; }
+.hud-ends.soon.on { animation: endpulse 1s ease-in-out infinite; }
+.hud-ends.last { background: #d8322a; } .hud-ends.last b { color: #fff; } .hud-ends.last u { background: #fff; }
+.hud-ends.last.on { animation: endpulse .5s ease-in-out infinite; }
+@keyframes endpulse { 50% { transform: translate(-50%, 0) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .hud-ends.on { animation: none !important; } }
+
+/* ---- fly-over: no race HUD; it fades in with the 3-2-1 ---- */
+.vp, .shared-map, .spare > * { transition: opacity .5s; }
+.hud-root.intro .vp, .hud-root.intro .shared-map, .hud-root.intro .spare > * { opacity: 0; transition: none; }
+
+/* fly-over title: readable on any track, bright or dark */
+.hud-center.intro { text-shadow: 0 0.03em 0 #000a, 0 0.06em 0.2em #000c; -webkit-text-stroke: 0.025em #000b; paint-order: stroke fill; font-size: clamp(2.6rem, 6vw, 7rem); line-height: 1.05; width: max-content; max-width: 92vw; }
+.hud-center.intro small { width: max-content; margin: 0.45rem auto 0; font-size: clamp(1.3rem, 2.2vw, 2.6rem); font-weight: 800; color: #ffd34a; background: #1c1e23d9; padding: 0.12em 0.7em 0.18em; border-radius: 0.2em; -webkit-text-stroke: 0; text-shadow: none; }
+.vp-time span, .vp-msg, .vp-coins, .vp-lap, .vp-speed, .vp-pos { text-shadow: 0 0.05em 0 #000c, 0 0.08em 0.22em #000c, 0 0 0.5em #0007; }
+
+/* ---- first-race tutorial ---- */
+.tut { position: absolute; inset: 0; display: grid; place-items: center; z-index: 4; pointer-events: none; font-size: clamp(0.95rem, 1.75vw, 2.2rem); }
+.tut-card { width: min(88%, 40em); box-shadow: 0 0.4em 1.6em #0008; }
+
+/* ---- pause menu (host) ---- */
+.pause { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: #14151a99; backdrop-filter: blur(7px); font-family: "Saira Variable", system-ui, sans-serif; color: #fff; animation: pausein .16s ease-out; }
+@keyframes pausein { from { opacity: 0; } }
+.pause-card { width: min(90vw, 25em); font-size: clamp(1.05rem, 1.7vw, 2rem); background: #24262d; border-top: 0.35em solid #f6b81a; border-radius: 0.35em; padding: 1em 1.4em 1em; text-align: center; box-shadow: 0 0.6em 2.4em #000a; }
+.pause-card h2 { margin: 0; font-size: 2.1em; line-height: 1.1; font-weight: 850; font-style: italic; }
+.pause-card p { margin: 0.25em 0 0; color: #b9bbc2; font-weight: 600; text-wrap: balance; }
+.pause-list { display: grid; gap: 0.5em; margin: 1em 0 0.9em; }
+.pause-list button { font: inherit; font-weight: 800; color: #fff; background: #3a3d46; border: 0; border-radius: 0.25em; padding: 0.55em 1em; cursor: pointer; }
+.pause-list button:focus { outline: none; background: #f6b81a; color: #1f2024; transform: skewX(-4deg) scale(1.03); }
+.pause-list button.risky:focus { background: #d8322a; color: #fff; }
+.pause-card small { color: #9a9ca4; font-size: 0.68em; }
+.pause-card kbd { background: #ffffff1c; border-radius: 0.25em; padding: 0.05em 0.45em; font: inherit; font-weight: 700; color: #fff; }
+
+.vp.fin .vp-coins { visibility: hidden; } /* 'Finished!' needs the room */

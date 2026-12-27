@@ -102,7 +102,7 @@ function frame() {
     bar(s.smooth, room.steerValue(i, now));
     const b = room.buttons(i);
     for (const [k] of BTN_NAMES) s.btns[k].classList.toggle('on', !!(b & BTN[k]));
-    s.meta.textContent = `seq ${inp.seq}  ·  ${room.playerRate(i, now).toFixed(1)} msg/s  ·  last ${inp.recvAt ? ((now - inp.recvAt) / 1000).toFixed(1) + 's ago' : '—'}`;
+    if (debugOn) s.meta.textContent = `seq ${inp.seq}  ·  ${room.playerRate(i, now).toFixed(1)} msg/s  ·  last ${inp.recvAt ? ((now - inp.recvAt) / 1000).toFixed(1) + 's ago' : '—'}`;
   });
   renderDebug();
   requestAnimationFrame(frame);
@@ -111,6 +111,7 @@ function frame() {
 function renderDebug() {
   const el = $('debug');
   el.classList.toggle('hidden', !debugOn);
+  $('slots').classList.toggle('debug-on', debugOn); // the per-player line on the cards shows only with D
   if (!debugOn) return;
   const r = room.roomRate();
   const hrs = room.projectedHours();
@@ -124,6 +125,7 @@ function renderDebug() {
     `TV messages sent: ${room.sentCount}   room total: ${room.roomCount ?? '—'}\n` +
     `settings: steer ${st.steerHz} Hz, threshold ${st.steerThreshold}, TV ${st.tvHz} Hz\n` +
     `worst case 4 phones: ${worst} msg/s → ${projectedHours(worst).toFixed(1)} h/day` +
+    room.players.map((p, i) => (p ? `\nP${i + 1} ${p.name.replace(/[&<>]/g, '')}: seq ${p.input.seq}, ${room.playerRate(i).toFixed(1)} msg/s, last ${p.input.recvAt ? ((performance.now() - p.input.recvAt) / 1000).toFixed(1) + 's ago' : '—'}` : '')).join('') +
     (game ? `\nFPS ${game.fps.toFixed(0)}  render scale ${Math.round((game.opts.renderScale || 1) * 100)} % ([ and ] to change)` : '');
 }
 
@@ -273,6 +275,7 @@ function launch(gp) {
         container: $('game'), room, models, gp,
         onNext: (next) => { game = null; launch(next); },
         options: { track, laps: opts.laps, difficulty: opts.difficulty, stacked: opts.split === 'stacked', renderScale: opts.renderScale || 1, items: opts.items !== 'off', mode: gp ? 'cup' : opts.mode, catchUp: opts.catchUp === 'on', ghost: opts.ghost !== 'off', quality: opts.quality,
+          onSound: () => { $('optSound').value = sfx.muted ? 'off' : 'on'; settingsSummary(); reportOpts(); },
           weather: opts.weather === 'random' ? ['day', 'day', 'sunset', 'night', 'rain'][Math.floor(Math.random() * 5)] : opts.weather },
         onExit: () => { game = null; window.__kpGame = null; $('game').hidden = true; updateStart(); },
       });
