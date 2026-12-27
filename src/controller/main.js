@@ -138,6 +138,7 @@ function setTaken(list) {
     const free = PLAYER_COLORS.find((c) => !taken.has(c));
     if (free) {
       profile.color = free; saveProfile();
+      document.documentElement.style.setProperty('--me', free); // the kart pictures too
       note = `${COLOR_NAMES[was] || 'That colour'} is taken by ${taken.get(was)}`;
       if (joined) sendProfile();
     }
