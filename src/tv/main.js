@@ -3,7 +3,8 @@ import '@fontsource-variable/saira/standard-italic.css';
 // TV page: lobby (room code + QR, live input bars, budget overlay) and the race.
 import qrcode from 'qrcode-generator';
 import { RoomClient } from './room-client.js';
-import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours , CAR_TYPES } from '../shared/config.js';
+import { MAX_PLAYERS, BTN, worstCaseRate, projectedHours, CAR_TYPES } from '../shared/config.js';
+import { kartPic } from '../shared/kart-pic.js';
 import { store } from '../shared/net-util.js';
 import { loadModels } from '../game/models.js';
 import { Game, sfx } from '../game/game.js';
@@ -62,10 +63,10 @@ function buildSlots() {
       <div class="slot-head"><div class="swatch"></div><div class="pname">Open</div><div class="pstate">Waiting…</div></div>
       <div class="steer"><div class="mid"></div><div class="raw"></div><div class="smooth"></div></div>
       <div class="btns">${BTN_NAMES.map(([k, n]) => `<span data-b="${k}">${n}</span>`).join('')}</div>
-      <div class="meta">&nbsp;</div>`;
+      <div class="meta">&nbsp;</div><div class="slot-kart"></div>`;
     wrap.appendChild(el);
     slotEls.push({
-      root: el, swatch: el.querySelector('.swatch'), name: el.querySelector('.pname'), state: el.querySelector('.pstate'),
+      root: el, swatch: el.querySelector('.swatch'), name: el.querySelector('.pname'), pic: el.querySelector('.slot-kart'), state: el.querySelector('.pstate'),
       raw: el.querySelector('.raw'), smooth: el.querySelector('.smooth'), meta: el.querySelector('.meta'),
       btns: Object.fromEntries([...el.querySelectorAll('.btns span')].map((s) => [s.dataset.b, s])),
     });
@@ -78,7 +79,9 @@ function renderPlayers() {
     s.root.classList.toggle('empty', !p);
     s.root.classList.toggle('away', !!p && !p.connected);
     s.name.textContent = p ? `${p.name} ${CAR_TYPES[p.car || 'balanced']?.icon || ''}` : 'Open';
-    s.name.title = p ? `${CAR_TYPES[p.car || 'balanced']?.name} car` : '';
+    s.name.title = p ? `${CAR_TYPES[p.car || 'balanced']?.name} handling` : '';
+    const pic = p ? `${p.kart}|${p.color}` : '';
+    if (s.pic._k !== pic) { s.pic._k = pic; s.pic.innerHTML = p ? kartPic(p.kart, p.color) : ''; }
     s.swatch.style.background = p ? p.color : '#444';
     s.root.style.setProperty('--pc', p ? p.color : 'transparent');
     s.state.textContent = !p ? 'Scan the code to take this place' : p.connected ? 'Ready' : 'Phone disconnected';

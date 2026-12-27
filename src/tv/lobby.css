@@ -175,3 +175,8 @@
 
 /* network numbers on the player cards: only with the D overlay */
 .slots:not(.debug-on) .meta { display: none; }
+
+/* the player's kart in their colour, parked in the corner of their grid box */
+.slot-kart { position: absolute; right: 0.4rem; bottom: 0; width: min(46%, 10rem); max-height: 62%; pointer-events: none; }
+.slot .btns { max-width: calc(100% - min(44%, 9.6rem)); }
+.slot.away .slot-kart { opacity: 0.35; }

@@ -83,4 +83,15 @@ export const CAR_TYPES = {
   speed: { name: 'Speed', icon: '⚡', desc: 'Faster on straights, slides more', top: 1.06, accel: 0.94, grip: 0.8, steer: 0.92 },
   grip: { name: 'Grip', icon: '🎯', desc: 'Sticks in corners, lower top speed', top: 0.95, accel: 1.08, grip: 1.3, steer: 1.12 },
 };
+// Kart designs, chosen on the phone next to the handling type above. Looks only: every kart drives the same.
+// Models: public/models/karts/<id>.glb, made by scripts/karts. Pictures for menus: public/karts/<id>.webp.
+export const KARTS = {
+  classic: { name: 'Clubman', desc: 'Classic kart' },
+  ion: { name: 'Ion', desc: 'Futuristic' },
+  apex: { name: 'Apex', desc: 'Aero racer' },
+  retro: { name: 'Duchess', desc: 'Fifties racer' },
+  monster: { name: 'Boulder', desc: 'Off-road monster' },
+  compact: { name: 'Peanut', desc: 'Little one' },
+};
+export const cleanKart = (k) => (Object.hasOwn(KARTS, k) ? k : 'classic');
 export const cleanCar = (c) => (Object.hasOwn(CAR_TYPES, c) ? c : 'balanced');

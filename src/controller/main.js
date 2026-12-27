@@ -1,7 +1,8 @@
 import '@fontsource-variable/saira/standard.css';
 import '@fontsource-variable/saira/standard-italic.css';
 // Phone controller.
-import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST , CAR_TYPES, cleanCar } from '../shared/config.js';
+import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST , CAR_TYPES, cleanCar, KARTS, cleanKart } from '../shared/config.js';
+import { kartPic } from '../shared/kart-pic.js';
 import { InputSender } from '../shared/input-sender.js';
 import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '../shared/net-util.js';
 import { Tilt, angleToSteer, screenAngle, deviceUp } from './tilt.js';
@@ -22,6 +23,9 @@ let myUuid = store.get('kp_uuid', null);
 if (!myUuid) { myUuid = uuid(); store.set('kp_uuid', myUuid); }
 const profile = store.get('kp_profile', { name: '', color: PLAYER_COLORS[Math.floor(Math.random() * 4)] });
 profile.car = cleanCar(profile.car);
+const hadKart = !!profile.kart;
+profile.kart = hadKart ? cleanKart(profile.kart) : Object.keys(KARTS)[Math.floor(Math.random() * 6)]; // first time: a random one, so not everybody drives the same
+document.documentElement.style.setProperty('--me', profile.color);
 const IS_IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 // autoCenter: re-centre the tilt automatically whenever the phone is turned to landscape (on by default on iPhone/iPad).
 // raceCenter: re-centre during every race countdown, when everyone holds the phone straight (on for everyone).
@@ -68,6 +72,24 @@ function buildCars(el, onPick) {
   }
 }
 
+// ---------- kart pickers (looks only; painted in the player's colour) ----------
+function buildKarts(el, onPick) {
+  el.innerHTML = '';
+  for (const [id, k] of Object.entries(KARTS)) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(id === profile.kart));
+    b.innerHTML = `${kartPic(id, 'var(--me)')}<b>${k.name}</b><small>${k.desc}</small>`;
+    b.addEventListener('click', () => {
+      profile.kart = id;
+      saveProfile();
+      el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      onPick?.();
+    });
+    el.appendChild(b);
+  }
+}
+
 // ---------- no zooming ----------
 // iPhones ignore "user-scalable=no", so stop pinch-zoom and double-tap zoom here as well.
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
@@ -103,6 +125,7 @@ function buildColors(el, onPick, noteEl) {
     b.addEventListener('click', () => {
       if (taken.has(c)) return;
       profile.color = c;
+      document.documentElement.style.setProperty('--me', c); // the kart pictures change colour with it
       saveProfile();
       el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
       if (noteEl) noteEl.textContent = '';
@@ -150,7 +173,7 @@ function setConn(ok, text) {
 let leftRoom = false; // set by the Leave button: never reconnect after that
 function connect() {
   if (leftRoom) return;
-  const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color, car: profile.car, tut: store.get('kp_tutorial', false) ? '1' : '0' });
+  const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color, car: profile.car, kart: profile.kart, tut: store.get('kp_tutorial', false) ? '1' : '0' });
   const sock = new WebSocket(wsUrl(`/ws/${code}?${q}`));
   ws = sock;
   let opened = false;
@@ -200,7 +223,7 @@ function onMessage(m) {
       net = w.settings || { ...DEFAULT_NET };
       sender.setNet(net);
       sender.resetConnection();
-      profile.name = w.name; profile.color = w.color; if (w.car) profile.car = w.car;
+      profile.name = w.name; profile.color = w.color; if (w.car) profile.car = w.car; if (w.kart) profile.kart = w.kart;
       applyIdentity();
       setConn(true, 'Connected');
       $('tvBanner').hidden = w.tv;
@@ -210,7 +233,7 @@ function onMessage(m) {
     }
     case 'tv': $('tvBanner').hidden = !!m[1]; break;
     case 'cols': setTaken(m[1].map((x, i) => (x && i !== mySlot ? x : null)).filter(Boolean)); break;
-    case 'prof': profile.name = m[1]; profile.color = m[2]; if (m[3]) profile.car = m[3]; applyIdentity(); break;
+    case 'prof': profile.name = m[1]; profile.color = m[2]; if (m[3]) profile.car = m[3]; if (m[4]) profile.kart = m[4]; applyIdentity(); break;
     case 'b': {
       const b = m[1];
       const me = b.p.find((x) => x[0] === mySlot);
@@ -229,6 +252,7 @@ function onMessage(m) {
       if (d.cd != null) flash(d.cd > 0 ? String(d.cd) : 'GO!');
       // Every race: centre the tilt during the countdown, while the phone is held straight on the grid.
       if (d.cd === 2 && settings.raceCenter && settings.mode === 'tilt') captureCenter({ timeout: 1600, quiet: true });
+      if (d.place) flash(d.place === 1 ? 'You won!' : `${ordinal(d.place)} place!`, 2600);
       if (d.pz !== undefined) setPaused(!!d.pz);
       if (d.end !== undefined) setEnd(d.end);
       if (d.tut) showTutorial(d.tut, d.items);
@@ -269,7 +293,7 @@ function setRaceInfo(state, me) {
     el.textContent = 'Racing';
   } else if (state === 'results') {
     const left = Math.ceil(20 - (performance.now() - resultsSince) / 1000);
-    el.innerHTML = `${me?.[3] ? `<b>${ordinal(me[3])}</b> · ` : ''}${left > 0 ? `Podium time! Next in ${left} s` : 'Results on the TV. DRIFT = rematch, BRAKE = lobby'}`;
+    el.innerHTML = `${me?.[3] ? `<b>${ordinal(me[3])}</b> · ` : ''}${left > 0 ? `Podium time! Next in ${left} s` : 'Results on the TV. DRIFT = race again, BRAKE = lobby'}`;
   } else {
     el.textContent = 'Waiting for the host';
   }
@@ -732,6 +756,7 @@ $('gearBtn').addEventListener('click', () => {
   $('nameEdit').value = profile.name;
   $('colorNote2').textContent = '';
   buildColors($('colorsEdit'), sendProfile, $('colorNote2'));
+  buildKarts($('kartsEdit'), sendProfile);
   buildCars($('carsEdit'), sendProfile);
   $('scrSettings').hidden = false;
 });
@@ -765,7 +790,7 @@ document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('clic
 }));
 function sendProfile() {
   applyIdentity();
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(['p', profile.name, profile.color, profile.car]));
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(['p', profile.name, profile.color, profile.car, profile.kart]));
 }
 
 // ---------- start ----------
@@ -775,6 +800,7 @@ if (!code) {
   $('joinCode').textContent = code;
   $('nameInput').value = profile.name;
   buildColors($('colors'), null, $('colorNote'));
+  buildKarts($('karts'));
   buildCars($('cars'));
   // iPhone Safari can't go full screen; a Home Screen app can. Show how, unless we're already in one.
   $('homeTip').hidden = !(IS_IOS && !navigator.standalone && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);

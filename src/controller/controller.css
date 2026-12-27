@@ -214,3 +214,14 @@ button.mini-link { cursor: pointer; }
 #meName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .race-info { min-width: 7.2em; } .bar .mini, .bar .conn { flex: none; }
 .bar { overflow: hidden; }
+
+/* kart picker: pictures in your colour */
+.karts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.karts button { border: 0; border-radius: 6px; background: linear-gradient(#4a4d55, #2c2e34); color: var(--paint); font: inherit; padding: 2px 4px 7px; display: grid; justify-items: center; cursor: pointer; min-width: 0; box-shadow: inset 0 -4px 0 #0003; }
+.karts .kp { width: 100%; }
+.karts b { font-size: 15px; line-height: 1.1; font-weight: 800; font-style: italic; }
+.karts small { font-size: 11px; color: var(--dim); }
+.karts button[aria-checked="true"] { outline: 3px solid var(--me); background: linear-gradient(#777b85, #3a3d44); }
+.sheet .karts { grid-template-columns: repeat(6, 1fr); } .sheet .karts small { display: none; }
+@media (max-width: 620px) { .sheet .karts { grid-template-columns: repeat(3, 1fr); } }
+#scrJoin { justify-content: safe center; }

@@ -1,0 +1,3 @@
+/* Picture of a kart in any paint colour: the white-painted kart, with the colour laid over its paint only. */
+.kp { position: relative; display: block; aspect-ratio: 3 / 2; isolation: isolate; background: var(--img) center / contain no-repeat; }
+.kp::after { content: ''; position: absolute; inset: 0; background: var(--kc, #f6b81a); mix-blend-mode: multiply; -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
