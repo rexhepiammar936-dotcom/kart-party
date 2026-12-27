@@ -39,7 +39,7 @@ async function loadConfig() {
 function renderCode(code) {
   $('code').textContent = code;
   const url = `${publicUrl}/${code}`;
-  $('joinUrl').textContent = url.replace(/^https?:\/\//, '');
+  $('joinUrl').replaceChildren(...url.replace(/^https?:\/\//, '').split(/(?<=[./])/).flatMap((s) => [s, document.createElement('wbr')])); // a long address breaks after a dot, not inside a word
   const qr = qrcode(0, 'M');
   qr.addData(url);
   qr.make();
