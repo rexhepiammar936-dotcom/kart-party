@@ -68,7 +68,7 @@ All messages are JSON arrays (short and easy to read). Phone → room input carr
 
 | Message | Meaning |
 |---|---|
-| `["b", {st, p: [[slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins], …]}]` | **The broadcast**: one message for all phones, 3/s while racing, 1/s in the lobby (only while phones are connected). The room forwards the exact string to every phone without parsing it. `item` is an item id, `"?"` while rolling, or `""`; `drift` = direction × (mini-turbo level + 1). |
+| `["b", {st, p: [[slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins, stuckSeconds], …], end?, pz?}]` | **The broadcast**: one message for all phones, 3/s while racing. `end` = tenths of a second until the race closes, `pz` = 1 while the host has paused, 1/s in the lobby (only while phones are connected). The room forwards the exact string to every phone without parsing it. `item` is an item id, `"?"` while rolling, or `""`; `drift` = direction × (mini-turbo level + 1). |
 | `["e", slot or -1, data]` | One-off event for one phone or all: countdown, finish, haptic, and items (`it`, `used`, `hit`, `blk`; see [ITEMS.md](ITEMS.md)). |
 | `["s", "lobby" or "racing" or "results"]` | State change (used for stats and the admin page). |
 | `["res", {track, laps, difficulty, items, results: [{slot, position, finished, time, bestLap}]}]` | Results of the race that just ended. The room accepts one per race, checks it (`src/shared/results.js`: names and colours come from the room's own player list, times must be possible for the track and for how long the room saw the race running), stores it in the Stats object, and answers the TV with `["saved", {id, records}]` or `["saved", {error}]`. |
@@ -113,3 +113,9 @@ If a WebSocket can't be opened, the client calls `/api/health`, which pings the 
 * One WebGL renderer is kept for the whole page; a race frees its own geometry, materials and textures when it ends.
 * Physics runs at a fixed 120 steps/s. Cars and projectiles are drawn between the last two steps, so movement stays even at any frame rate.
 * Graphics option (lobby and admin): **Auto** lowers the resolution (down to 55 %) while the TV computer is under about 53 frames/s and raises it again when it is smooth. **High** never lowers it. **Low** uses 70 % resolution without shadows or edge smoothing. Values are in `QUALITY` in `tuning.js`; camera values in `CAMERA`.
+
+## Pausing and recovery
+
+* Only the TV's keyboard can pause. Physics steps simply stop, so every race timer (they all run on the race clock) stands still. Phones get `pz` at once as an event and again with every broadcast, so a phone that reconnects knows too.
+* `RaceLogic.watchStuck` / `recover` put a player's car back on the road; `RECOVERY` in `tuning.js` has the numbers. The phone sends the request as a button bit (`BTN.RESET`), the TV decides.
+* The phone remembers that its owner has seen the tutorial and says so when it connects (`tut=0/1`).

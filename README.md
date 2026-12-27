@@ -4,28 +4,63 @@ A party kart racer for one big screen. Open the site on a computer connected to 
 
 Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflare's **free** Workers plan (no credit card).
 
-> **Status: Phase 2 (playable race).** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 8 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Power-ups (8 items, coins) and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). More tracks come in Phase 4. See [docs/TESTING.md](docs/TESTING.md) for what is tested.
+> **Status: playable.** Rooms, QR join, lobby, phone controller, admin page, and a split-screen race for 1–4 players on 8 circuits built from modular Grand Prix track pieces, with CPU racers, drifting and mini-turbos. Ten power-ups, coins and drift side switching are in too ([docs/ITEMS.md](docs/ITEMS.md)). See [docs/TESTING.md](docs/TESTING.md) for what is tested.
 
 ## How to play
 
 1. Open the site on the computer connected to the TV. A room code and a QR code appear.
-2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour and taps **Join game**.
-3. Turn the phone sideways. Steer by tilting it like a steering wheel (tap **Centre** to set straight ahead) or switch to touch steering in ⚙ settings.
-4. On the TV, choose the track (Meadow GP, Sunset Dunes or Alpine Twist, all built from Grand Prix track pieces), laps, CPU difficulty and the 2-player split, then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
-5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. To switch the drift to the other side, keep holding DRIFT and steer firmly the other way. **Items:** drive through the floating ? boxes, then tap ITEM (above BRAKE on the phone). Hold BRAKE while tapping to throw a bomb backwards. Coins add a little top speed. Only the host can pause (`P` on the TV).
-6. **Results:** every finished race is saved online (names, times, best laps). See them at **`/results`** (for example `https://kart-party.rexhepiammar936.workers.dev/results`), with best laps and fastest races per track and the latest races. Records and personal bests are marked on the results screen and on the phone. Rematch (Enter on the TV, or DRIFT on a phone) or Back to lobby (Esc, or BRAKE on a phone).
+2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour and a car, and taps **Join the grid**.
+3. Turn the phone sideways. Steer by tilting it like a steering wheel (tap **Centre** to set straight ahead) or switch to **Touch** in the top bar and steer by touching the left or right of the wheel area.
+4. On the TV, choose the track, laps, CPU level and items (everything else is under **More settings**), then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
+5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. To switch the drift to the other side, keep holding DRIFT and steer firmly the other way. **Items:** drive through the floating ? boxes, then tap ITEM (above BRAKE on the phone). Hold BRAKE while tapping to throw a bomb backwards. Coins add 1% top speed each, up to 10. A player's very first race starts with a 5-second card that shows DRIFT and ITEM.
+   **Stuck?** Press and hold **Hold to reset car** in the phone's top bar. The car goes back on the road a few metres behind, facing the right way, and can drive again after about a second. If you hold GAS and get nowhere, the TV counts down and resets the car by itself.
+   **The finish:** when the first car finishes, "Race ends in 20" counts down on the TV and on every phone. The race closes at zero, or earlier when all players are done.
+6. **Results:** every finished race is saved online (names, times, best laps). See them at **`/results`** (for example `https://kart-party.rexhepiammar936.workers.dev/results`), with best laps and fastest races per track and the latest races. Records and personal bests are marked on the results screen and on the phone. On the phone, the **Results** button in the top bar opens them without leaving the controller (it is hidden during a race). The podium stays up for 20 seconds; after that: rematch (Enter on the TV, or DRIFT on a phone) or back to the lobby (Esc, or BRAKE on a phone).
 
-TV keys: `P` pause, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second, hours per day), `Esc` leave the race.
+TV keys: `Esc` or `P` pause menu (resume, restart race, sound, return to lobby), `M` sound, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second per player and in total, hours per day). Only the host can pause, from the TV's keyboard; phones then show "Paused".
+
+### Tracks
+
+| Track | What it's like |
+|---|---|
+| Meadow GP | Green hills and hay bales |
+| Sunset Dunes | Desert with mesas and cactus |
+| Alpine Twist | Snowy mountains and pine trees |
+| Autumn Woods | Red and orange forest |
+| Volcano Ridge | Dark rock on an island in a lava sea |
+| Lagoon Coast | Palm trees, beach and sailing boats |
+| City Circuit | Between tall towers |
+| Snow Peak | Snow and ice, less grip |
+
+### Power-ups
+
+Drive through a **?** box, then tap **ITEM**. Players further back get stronger items more often. Details are in [docs/ITEMS.md](docs/ITEMS.md).
+
+| Item | What it does |
+|---|---|
+| 🍄 Boost | A long burst of speed |
+| 🔥 Turbo ×3 | Three short boosts, one per tap |
+| 🍌 Banana | Dropped behind you; whoever hits it spins out |
+| 🛢️ Oil slick | Dropped behind you; cars on it lose grip and steering |
+| 🚀 Rocket | Homes in on the car one place ahead |
+| 💣 Bomb | Thrown ahead, or dropped behind while you hold BRAKE |
+| ❄️ Snowball | Flies straight, bounces once, freezes the car it hits |
+| 🛡️ Shield | Blocks the next hit |
+| ⭐ Star | Can't be hurt, a little faster, cars you touch spin out |
+| 🧲 Magnet | Pulls nearby coins to you |
 
 ## Lobby options
 
 * **Mode:**
   * Single race.
-  * **Grand Prix:** Classic Cup (Meadow GP, Sunset Dunes, Alpine Twist), Wild Cup (Autumn Woods, Volcano Ridge, Lagoon Coast), Street Cup (City Circuit, Snow Peak, Alpine Twist), or Grand Tour (all eight). **Time trial:** players only, no CPUs or items, against the record ghost. Each race gives 10/7/5/3 points, and the cup standings show after every race. The winner is saved and listed on `/results`.
-* **Track, laps, CPU level, items.**
+  * **Grand Prix:** each race gives 10/7/5/3 points, the cup standings show after every race, and the winner is saved and listed on `/results`. Classic Cup (Meadow GP, Sunset Dunes, Alpine Twist), Wild Cup (Autumn Woods, Volcano Ridge, Lagoon Coast), Street Cup (City Circuit, Snow Peak, Alpine Twist), Grand Tour (all eight), or a **Custom cup** with your own list of races.
+  * **Time trial:** players only, no CPUs or items, against the record ghost.
+* **Track, laps, items, CPU racers** (Easy, Normal, Hard, Expert, or Off for players only).
 * **Weather:** Day, Sunset, Night (floodlights along the track), Rain (less grip), or Random.
 * **Ghost:** a see-through car drives the track's record lap. The record holder's lap is saved automatically when someone beats it, and `/results` shows it driving on a map.
 * **Catch-up:** players far behind the leading player get up to +8% top speed.
+* **Graphics:** Auto lowers the resolution only when the computer can't keep up; High never does; Low is for slow computers.
+* **2 players:** side by side or stacked.
 * **Sound:** effects plus an engine hum for each player's car. `M` on the TV switches sound on or off.
 
 **On the phone:** pick a car type when joining, or later in ⚙ settings; it counts from the next race.

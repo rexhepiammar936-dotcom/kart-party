@@ -328,3 +328,22 @@ Drawing work for one frame with 4 players at 1920×1080, measured in headless Ch
 | Drift side switch without releasing DRIFT, sooner with full lock, charge kept, boost on release | tested (unit tests; browser phone and TV) |
 | Auto graphics lowers the resolution when that helps, undoes a step that doesn't, and raises it again | tested (simulated frame rates) |
 | Look, feel, vibration, camera shake, sound level | **needs manual test by you** |
+
+## Race countdown, reset car, tutorial, pause menu and other fixes
+
+Tested with a real TV page, one real phone page and three simulated phones in headless Chrome (`Ana` is the phone page), plus unit tests. Real phones and the TV itself still need your eyes.
+
+| Item | Status |
+|---|---|
+| "RACE ENDS IN 20" on the TV from the first finisher; same number on the phones, both from the race clock; starts once, a second finisher doesn't restart it, stands still while paused, race closes at 0 | tested (unit test; browser: TV and phone at most 1 apart while the test computer ran slowly, equal otherwise) |
+| No Results button on the phone during a race; afterwards it opens over the controller, no new tab, phone stays connected | tested (browser) |
+| Network numbers hidden in the lobby, shown on the cards and in the overlay with `D` | tested (browser) |
+| Tutorial: 5 s on the TV and on new players' phones, buttons stay free, not shown again after a rematch or a phone reload | tested (browser) |
+| Podium: name boards clear of all text on the big screen, 12-letter names | tested (measured over 48 s of camera movement at 8 window sizes from 900×900 to 3840×2160: at least 30 px apart) |
+| Reset car: needs a 0.8 s hold; never gains ground, never lands within 6.5 m of another car, 6 s cooldown, not while spun out or frozen | tested (unit tests; browser) |
+| Really stuck (GAS held, under 5 m in 2.5 s): warning with a countdown, then reset by itself; waiting, braking and driving don't trigger it | tested (unit tests; browser) |
+| Race HUD hidden in every view during the fly-over, fades in with 3-2-1 | tested (browser) |
+| "3 laps" on a dark backing | tested visually on Snow Peak (the brightest track) |
+| Pause menu with Esc or P: resume, restart (same grid), sound, lobby, each risky choice asks first; race clock and cars stand still; phones say Paused; no browser popup | tested (browser) |
+| Phone top bar fits at 568×320, 667×375 and in portrait | tested (browser) |
+| Feel of all of this on real phones, countdown sound level | **needs manual test by you** |
