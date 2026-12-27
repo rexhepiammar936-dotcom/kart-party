@@ -7,6 +7,8 @@ import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '..
 import { Tilt, angleToSteer, screenAngle, deviceUp } from './tilt.js';
 import { ITEM_DEFS, ROLL_IDS } from '../game/items.js';
 import { KART } from '../game/tuning.js';
+import { fmtTime } from '../shared/results.js';
+import { TUTORIAL_HTML } from '../shared/tutorial.js';
 
 const $ = (id) => document.getElementById(id);
 // Always sideways (see updateRotate): declared first because show() uses it from the start.
@@ -148,7 +150,7 @@ function setConn(ok, text) {
 let leftRoom = false; // set by the Leave button: never reconnect after that
 function connect() {
   if (leftRoom) return;
-  const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color, car: profile.car });
+  const q = new URLSearchParams({ role: 'phone', uuid: myUuid, name: profile.name, color: profile.color, car: profile.car, tut: store.get('kp_tutorial', false) ? '1' : '0' });
   const sock = new WebSocket(wsUrl(`/ws/${code}?${q}`));
   ws = sock;
   let opened = false;
@@ -182,6 +184,7 @@ function handleError(err) {
     kicked: 'You were removed from this room by the admin. Press Join to play again.',
   };
   if (texts[err]) {
+    raceState = '';
     showMessage(texts[err], { codeForm: err !== 'room_full', retry: err === 'room_full' });
     return true;
   }
@@ -212,7 +215,10 @@ function onMessage(m) {
       const b = m[1];
       const me = b.p.find((x) => x[0] === mySlot);
       if (me) sender.onAck(me[1], me[2]);
+      setPaused(b.st === 'racing' && !!b.pz);
+      setEnd(b.st === 'racing' ? b.end : null);
       setRaceInfo(b.st, me);
+      $('resetBtn').classList.toggle('urge', !!me?.[12]);
       onBroadcastItems(b.st, me);
       if (sender.rttSmoothed) setConn(true, `${Math.round(sender.rttSmoothed)} ms`);
       break;
@@ -223,6 +229,11 @@ function onMessage(m) {
       if (d.cd != null) flash(d.cd > 0 ? String(d.cd) : 'GO!');
       // Every race: centre the tilt during the countdown, while the phone is held straight on the grid.
       if (d.cd === 2 && settings.raceCenter && settings.mode === 'tilt') captureCenter({ timeout: 1600, quiet: true });
+      if (d.pz !== undefined) setPaused(!!d.pz);
+      if (d.end !== undefined) setEnd(d.end);
+      if (d.tut) showTutorial(d.tut, d.items);
+      if (d.res) lastResults = d.res;
+      if (d.rst) flash(d.rst === 'no' ? 'Not right now' : d.rst === 'auto' ? 'Stuck: car reset' : 'Car reset', 1100);
       if (d.fin) flash(`Finished ${ordinal(d.fin)}!`, 3500);
       if (d.rec) setTimeout(() => flash(d.rec, 3500), 3600);
       if (d.it !== undefined) { setItem(d.it); itemEventAt = performance.now(); }
@@ -236,10 +247,22 @@ function onMessage(m) {
 
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
 let resultsSince = 0; // when this phone first saw the results (the podium stays up 20 s, see RACE.podiumHold)
+let raceState = '';
+function onState(state) {
+  if (state === raceState) return;
+  raceState = state;
+  // During a race the bar holds nothing that leads away from driving: Results comes back afterwards.
+  $('resultsBtn').hidden = state === 'racing';
+  $('resetBtn').hidden = state !== 'racing';
+  if (state === 'racing') closeResults();
+  else { setPaused(false); setEnd(null); hideTutorial(); }
+}
 function setRaceInfo(state, me) {
+  onState(state);
   const el = $('raceInfo');
   if (state !== 'results') resultsSince = 0;
   else if (!resultsSince) resultsSince = performance.now();
+  if (paused) { el.innerHTML = '<b>Paused</b>'; return; }
   if (state === 'racing' && me && me[6]) {
     el.innerHTML = `<b>${ordinal(me[3])}</b> · Lap <b>${me[4]}/${me[6]}</b>`;
   } else if (state === 'racing') {
@@ -251,6 +274,104 @@ function setRaceInfo(state, me) {
     el.textContent = 'Waiting for the host';
   }
 }
+
+// ---------- paused by the host ----------
+let paused = false;
+function setPaused(on) {
+  if (on === paused) return;
+  paused = on;
+  $('pausedBox').hidden = !on;
+  vibrate(on ? [30, 40, 30] : 30);
+}
+
+// ---------- "Race ends in 20" ----------
+// The TV sends the real time left (tenths) 3 times a second; in between the phone counts on by itself.
+// Both show the same whole number, and it stands still while the race is paused.
+let endAt = null, endLeft = null, endSec = null;
+function setEnd(tenths) {
+  if (tenths == null) { endAt = endLeft = null; return; }
+  const left = tenths / 10, guess = endAt == null ? null : (endAt - performance.now()) / 1000;
+  endLeft = left;
+  // Small differences are network delay: keep our own even count, unless the TV is really elsewhere.
+  if (guess == null || paused || Math.abs(guess - left) > 0.35) endAt = performance.now() + left * 1000;
+}
+function tickEnd() {
+  if (paused && endAt != null) endAt = performance.now() + endLeft * 1000;
+  const n = endAt == null ? null : Math.max(0, Math.ceil((endAt - performance.now()) / 1000));
+  if (n === endSec) return;
+  endSec = n;
+  const box = $('endBox');
+  box.hidden = !n;
+  $('steerArea').classList.toggle('ending', !!n);
+  if (!n) return;
+  box.className = 'end-box' + (n <= 5 ? ' last' : n <= 10 ? ' soon' : '');
+  const b = box.querySelector('b');
+  b.textContent = n;
+  if (n <= 5) { vibrate(25); b.animate?.([{ transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 350, easing: 'ease-out' }); }
+}
+
+// ---------- first race: how DRIFT and ITEM work ----------
+// Covers only the steering wheel, never takes a touch, and lights up the real buttons.
+let tutT = 0;
+function showTutorial(sec, items) {
+  $('tut').innerHTML = TUTORIAL_HTML(!!items);
+  $('tut').hidden = false;
+  $('scrPad').classList.add('teach');
+  clearTimeout(tutT);
+  tutT = setTimeout(() => {
+    hideTutorial();
+    store.set('kp_tutorial', true); // seen: never again on this phone
+    if (ws?.readyState === 1) ws.send('["tut"]');
+  }, sec * 1000);
+}
+function hideTutorial() { clearTimeout(tutT); $('tut').hidden = true; $('tut').innerHTML = ''; $('scrPad').classList.remove('teach'); }
+
+// ---------- reset car: press and hold ----------
+const RESET_HOLD = 800;
+let resetT = 0;
+{
+  const b = $('resetBtn');
+  const stop = () => { clearTimeout(resetT); b.classList.remove('holding'); };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { b.setPointerCapture(e.pointerId); } catch {}
+    b.classList.add('holding'); vibrate(10);
+    clearTimeout(resetT);
+    resetT = setTimeout(() => {
+      stop();
+      sender.setButtons(buttons | BTN.RESET); // one short press on the wire, like any other button
+      sender.setButtons(buttons);
+    }, RESET_HOLD);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// ---------- results (over the controller, never in a new tab) ----------
+let lastResults = null;
+$('resultsBtn').addEventListener('click', () => {
+  if (raceState === 'racing') return;
+  const r = lastResults;
+  $('resTitle').textContent = r ? r.track : 'Results';
+  $('resList').hidden = !r;
+  $('resList').innerHTML = (r?.rows || []).map(([slot, name, color, time, best], i) => `<li class="${slot === mySlot ? 'me' : ''}"><b>${ordinal(i + 1)}</b><i style="background:${esc(color)}"></i><span>${esc(name)}</span>
+    <em>${time != null ? fmtTime(time) : 'Not finished'}</em><small>${best != null ? `best lap ${fmtTime(best)}` : ''}</small></li>`).join('');
+  $('resAll').hidden = !r;
+  showRecords(!r);
+  $('scrResults').hidden = false;
+});
+function showRecords(on) {
+  const f = $('resFrame');
+  f.hidden = !on;
+  if (on) { $('resAll').hidden = true; f.src = '/results'; } else f.removeAttribute('src');
+}
+$('resAll').addEventListener('click', () => { $('resList').hidden = true; $('resTitle').textContent = 'Results and records'; showRecords(true); });
+function closeResults() { $('scrResults').hidden = true; showRecords(false); }
+$('closeResults').addEventListener('click', closeResults);
+$('scrResults').addEventListener('click', (e) => { if (e.target === $('scrResults')) closeResults(); });
+
+// Leaving the page by accident in the middle of a race (back gesture, reload) asks first.
+addEventListener('beforeunload', (e) => { if (raceState === 'racing' && joined && !leftRoom) { e.preventDefault(); e.returnValue = ''; } });
 
 let flashT = 0;
 function flash(text, ms = 900) {
@@ -528,6 +649,7 @@ function loop() {
     $('wheel').style.transform = `rotate(${steerNow * 90}deg)`;
     renderItemUi();
     tickDrift();
+    tickEnd();
   }
 }
 setInterval(() => { loop(); if (joined && ws?.readyState === 1) sender.tick(); }, 20);
@@ -616,7 +738,7 @@ $('gearBtn').addEventListener('click', () => {
 // Leave the room: the room frees our place at once; we don't reconnect. Join puts us back in.
 $('leaveBtn').addEventListener('click', () => {
   if (!confirm('Leave this room? You can join again with the code on the TV.')) return;
-  leftRoom = true;
+  leftRoom = true; raceState = '';
   try { ws?.send(JSON.stringify(['bye'])); } catch {}
   setTimeout(() => { try { ws?.close(1000, 'left'); } catch {} }, 150);
   $('scrSettings').hidden = true;

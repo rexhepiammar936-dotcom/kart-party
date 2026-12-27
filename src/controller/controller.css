@@ -168,3 +168,49 @@ html.turn270 body { transform: translate(0, var(--vh, 100vh)) rotate(-90deg);
 .pbtn.item.nope { animation: nope .25s linear; }
 @keyframes nope { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 .drift-ind::after { content: ''; display: block; height: 5px; margin: 3px 0 2px; background: linear-gradient(currentColor 0 0) left / calc(var(--charge, 0) * 100%) 100% no-repeat #ffffff33; }
+
+/* ---- reset car: hold it; the bar fills while you do ---- */
+.reset { position: relative; overflow: hidden; touch-action: none; font-size: 13px; white-space: nowrap; }
+.reset i { position: absolute; inset: 0; background: var(--amber); transform: scaleX(0); transform-origin: left; }
+.reset span { position: relative; }
+.reset.holding i { transform: scaleX(1); transition: transform .8s linear; }
+.reset.holding span { color: #1f2024; }
+.reset.urge { background: var(--kerb); animation: endpulse .7s ease-in-out infinite; }
+@keyframes endpulse { 50% { transform: scale(1.06); } }
+
+/* ---- race ends in N: inside the steering wheel, big enough for a glance ---- */
+.end-box { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; display: grid; justify-items: center; pointer-events: none; z-index: 3; background: #1f2024e6; border-radius: 8px; padding: 4px 14px 6px; border-bottom: 5px solid var(--amber); }
+.end-box span { font-size: 14px; font-weight: 750; }
+.end-box b { font-size: min(17vh, 68px); line-height: .95; font-weight: 900; font-style: italic; color: var(--amber); font-variant-numeric: tabular-nums; }
+.end-box.soon { animation: endpulse 1s ease-in-out infinite; }
+.end-box.last { background: var(--kerb); border-color: #fff; animation: endpulse .5s ease-in-out infinite; } .end-box.last b { color: #fff; }
+
+/* ---- paused by the host ---- */
+.paused-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 14; pointer-events: none; display: grid; justify-items: center; background: #1f2024f2; border-top: 6px solid var(--amber); border-radius: 8px; padding: 12px 34px 16px; text-align: center; box-shadow: 0 0 0 200vmax #0008; }
+.paused-box b { font-size: 44px; line-height: 1.1; font-weight: 900; font-style: italic; }
+.paused-box span { color: var(--dim); font-weight: 600; }
+
+/* ---- first-race tutorial over the wheel; the real buttons light up ---- */
+.steer-area .tut { position: absolute; inset: 0; z-index: 4; pointer-events: none; display: grid; place-items: center; background: var(--tarmac); padding: 6px; font-size: clamp(10px, 3.5vh, 15px); }
+.steer-area .tut-card { width: 100%; flex-direction: column; gap: .6em; background: none; border: 0; padding: 0 .4em; }
+.steer-area .tut-card section { grid-template-columns: 38% 1fr; column-gap: .9em; row-gap: .35em; text-align: left; justify-items: start; align-items: center; }
+.steer-area .tut-card svg { grid-row: 1 / 3; max-height: 32vh; }
+.steer-area .tut-btn { align-self: end; padding: .2em 1em; } .steer-area .tut-card p { align-self: start; }
+.teach .pbtn.drift, .teach .pbtn.item { outline: 4px solid #fff; outline-offset: 2px; animation: teach .8s ease-in-out infinite alternate; }
+@keyframes teach { to { outline-color: #ffffff30; } }
+
+/* ---- results sheet ---- */
+.res-inner { width: min(760px, 96vw); align-content: start; }
+.res-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.res-list li { display: grid; grid-template-columns: 2.6em 16px 1fr auto; align-items: center; column-gap: 10px; padding: 8px 6px; border-top: 1px solid #ffffff1a; font-size: 17px; font-weight: 650; }
+.res-list li.me { background: #f6b81a26; }
+.res-list b { font-style: italic; font-weight: 900; } .res-list i { width: 14px; height: 14px; border-radius: 50%; }
+.res-list em { font-style: normal; font-variant-numeric: tabular-nums; } .res-list small { grid-column: 3 / -1; color: var(--dim); font-size: 13px; font-weight: 600; }
+#resFrame { width: 100%; height: 72vh; border: 0; border-radius: 6px; background: var(--asphalt); }
+html.turned #resFrame { height: calc(var(--vw, 100vw) * .72); }
+button.mini-link { cursor: pointer; }
+@media (max-width: 700px) { .conn span, .reset span { font-size: 12px; } }
+/* small phones: the name gives way first, so ⚙ is never pushed off the bar */
+#meName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-info { min-width: 7.2em; } .bar .mini, .bar .conn { flex: none; }
+.bar { overflow: hidden; }

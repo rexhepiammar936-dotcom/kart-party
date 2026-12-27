@@ -29,6 +29,7 @@ export class RoomClient extends EventTarget {
     this.lastBroadcast = 0;
     this.broadcastExtra = () => ({}); // game can add per-player pos/lap/item via setPlayerInfo
     this.playerInfo = new Array(MAX_PLAYERS).fill(null);
+    this.raceInfo = {};            // race-wide extras for every phone: {end: tenths until the race closes, pz: 1 while paused}
     this.sentCount = 0;            // messages this TV sent (they are incoming messages for the room)
     this.roomCount = null;         // exact incoming counter reported by the room
     this.rateSamples = [];         // [time, roomCount]
@@ -116,9 +117,9 @@ export class RoomClient extends EventTarget {
         } else this.emit('banner', `Room error: ${m[1]}`);
         break;
       case 'join': {
-        const [, slot, name, color, reconnect, car] = m;
+        const [, slot, name, color, reconnect, car, fresh] = m;
         const prev = this.players[slot];
-        this.players[slot] = { name, color, car: car || 'balanced', connected: true, input: emptyInput() };
+        this.players[slot] = { name, color, car: car || 'balanced', fresh: !!fresh, connected: true, input: emptyInput() };
         this.emit('players');
         this.emit('join', { slot, name, reconnect: reconnect && !!prev });
         break;
@@ -215,11 +216,11 @@ export class RoomClient extends EventTarget {
       if (!pl?.connected) return;
       const info = this.playerInfo[slot] || {};
       const held = pl.input.recvAt ? Math.round(now - pl.input.recvAt) : 0;
-      // [slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins]
+      // [slot, ackSeq, heldMs, pos, lap, item, laps, effect, effectTenthsLeft, effectTenthsTotal, drift, coins, stuckSeconds]
       p.push([slot, pl.input.seq, held, info.pos ?? 0, info.lap ?? 0, info.item ?? '', info.laps ?? 0,
-        info.fx ?? '', info.fxT ?? 0, info.fxD ?? 0, info.drift ?? 0, info.coins ?? 0]);
+        info.fx ?? '', info.fxT ?? 0, info.fxD ?? 0, info.drift ?? 0, info.coins ?? 0, info.stuck ?? 0]);
     });
-    this.send(['b', { st: this.state, p }]);
+    this.send(['b', { st: this.state, p, ...(this.state === 'racing' ? this.raceInfo : null) }]);
   }
 
   /** Incoming messages per second for the whole room, measured by the room's own counter. */

@@ -54,13 +54,16 @@
       <span id="raceInfo" class="race-info">Waiting for the host</span>
       <span id="connBox" class="conn"><i></i><span id="connText">…</span></span>
       <div class="seg bar-seg" role="group" aria-label="Steering"><button data-mode="tilt">Tilt</button><button data-mode="touch">Touch</button></div>
-      <a id="resultsBtn" class="mini mini-link" href="/results" target="_blank" title="Results and records">Results</a>
+      <button id="resetBtn" class="mini reset" hidden aria-label="Reset car, press and hold"><i></i><span>Hold to reset car</span></button>
+      <button id="resultsBtn" class="mini mini-link">Results</button>
       <button id="gearBtn" class="mini" aria-label="Settings">⚙</button>
     </div>
     <div class="controls">
       <div id="steerArea" class="steer-area">
         <div id="wheel" class="wheel"><div class="wheel-mark"></div></div>
         <div id="driftInd" class="drift-ind" hidden></div>
+        <div id="endBox" class="end-box" hidden><span>Race ends in</span><b></b></div>
+        <div id="tut" class="tut" hidden></div>
         <div id="steerLabel" class="steer-label"></div>
         <button id="calibrateBtn" class="mini calib">Centre</button>
       </div>
@@ -74,7 +77,18 @@
       </div>
     </div>
     <div id="flash" class="flash" hidden></div>
+    <div id="pausedBox" class="paused-box" hidden><b>Paused</b><span>The host has paused the race. Hold on.</span></div>
     <div id="tvBanner" class="tv-banner" hidden>The TV lost its connection. Waiting for it to come back…</div>
+  </section>
+
+  <!-- Results: opens over the controller, so the phone stays in the room (never during a race) -->
+  <section id="scrResults" class="sheet" hidden>
+    <div class="sheet-inner res-inner">
+      <div class="sheet-head"><h2 id="resTitle">Results</h2><button id="closeResults" class="big sheet-done">Done</button></div>
+      <ol id="resList" class="res-list"></ol>
+      <button id="resAll" class="big ghost">All results and records</button>
+      <iframe id="resFrame" title="All results and records" hidden></iframe>
+    </div>
   </section>
 
   <!-- Settings -->

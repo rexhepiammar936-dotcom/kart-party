@@ -6,7 +6,7 @@ import { checkResults, checkCup } from '../src/shared/results.js';
 import { checkGhost } from '../src/shared/ghost.js';
 import { cleanGameOpts } from '../src/shared/game-opts.js';
 
-const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE;
+const ALL_BUTTONS = BTN.ACCEL | BTN.BRAKE | BTN.DRIFT | BTN.ITEM | BTN.PAUSE | BTN.RESET;
 
 const TV_GRACE_MS = 10 * 60 * 1000;   // keep the room this long after the TV disconnects
 const STATS_FLUSH_MS = 60 * 1000;     // one summary to Stats per minute, plus on close
@@ -197,7 +197,7 @@ export class Room extends DurableObject {
 
     pair[1].send(JSON.stringify(['hello', {
       code, settings: this.room.settings, state: this.room.state, resumed: !created,
-      players: this.room.players.map((p) => p && { name: p.name, color: p.color, car: p.car || 'balanced', connected: p.connected }),
+      players: this.room.players.map((p) => p && { name: p.name, color: p.color, car: p.car || 'balanced', connected: p.connected, fresh: !!p.fresh }),
     }]));
     this.sendPhones(JSON.stringify(['tv', true]));
     if (created) this.ctx.waitUntil(this.stats().event('room_created', code, '').catch(() => {}));
@@ -225,7 +225,9 @@ export class Room extends DurableObject {
     const color = uniqueColor(players, slot, cleanColor(params.get('color') || prev?.color, slot));
     const connId = crypto.randomUUID();
     const car = cleanCar(params.get('car') || prev?.car);
-    players[slot] = { uuid, name, color, car, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
+    // The phone remembers whether its owner has seen the short tutorial (tut=0: not yet).
+    const fresh = params.has('tut') ? params.get('tut') === '0' : !!prev?.fresh;
+    players[slot] = { uuid, name, color, car, fresh, connected: true, connId, joinedAt: prev?.joinedAt || Date.now() };
     if (reconnect) this.counts.reconnects++;
     this.counts.peakPlayers = Math.max(this.counts.peakPlayers, this.connectedCount());
     await this.save();
@@ -240,7 +242,7 @@ export class Room extends DurableObject {
     pair[1].send(JSON.stringify(['welcome', {
       slot, name, color, car, reconnect, settings: this.room.settings, state: this.room.state, tv: !!this.tv(),
     }]));
-    this.sendTv(['join', slot, name, color, reconnect, car]);
+    this.sendTv(['join', slot, name, color, reconnect, car, fresh]);
     this.sendCols();
     this.ctx.waitUntil(this.flushStats(false));
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -265,11 +267,13 @@ export class Room extends DurableObject {
         // Validation the relay can do without simulating the race: steering clamped to its range, only
         // known button bits, and the ITEM button only counts while a race is running.
         let buttons = (m[3] | 0) & ALL_BUTTONS;
-        if (this.room.state !== 'racing') buttons &= ~BTN.ITEM;
+        if (this.room.state !== 'racing') buttons &= ~(BTN.ITEM | BTN.RESET);
         const half = NET_CONST.steerLevels / 2;
         this.sendTv(['i', att.slot, m[1] | 0, Math.max(-half, Math.min(half, m[2] | 0)), buttons]);
         const rtt = Number(m[4]);
         if (rtt > 0 && rtt < 10000) { this.counts.rttSum += rtt; this.counts.rttN++; }
+      } else if (m[0] === 'tut') {
+        if (p.fresh) { p.fresh = false; await this.save(); } // saw the tutorial
       } else if (m[0] === 'bye') {
         // The player pressed Leave: free the slot straight away (in a race the CPU takes the car over).
         this.room.players[att.slot] = null;
