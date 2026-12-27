@@ -3,21 +3,22 @@ import * as THREE from 'three';
 import { TrackPath, TRACKS } from './track.js';
 import { RaceLogic } from './race-logic.js';
 import { buildTrackScene } from './track-mesh.js';
-import { makeKartModel, disposeKartModel, WHEEL_RADIUS } from './models.js';
+import { makeKartModel, disposeKartModel } from './models.js';
 import { KART, RACE, GHOST_DT, CAMERA, QUALITY } from './tuning.js';
 import { Particles, SkidMarks } from './particles.js';
 import { ItemVisuals } from './item-visuals.js';
 import { ItemSystem, ITEM_DEFS, ROLL_IDS } from './items.js';
 import { Sfx } from './audio.js';
 import { Atmosphere, WEATHER } from './atmosphere.js';
-import { Podium } from './podium.js';
+import { Podium, CUES } from './podium/podium.js';
+import { kartPic } from '../shared/kart-pic.js';
 import { TRACK_INFO, pointsFor } from '../shared/results.js';
 
 /** One sound player for the whole page (browsers limit audio contexts). */
 export const sfx = new Sfx();
 const ITEM_SOUND = { turbo3: 'boost', turbo2: 'boost', turbo1: 'boost', snowball: 'throw', mushroom: 'boost', banana: 'drop', oil: 'drop', rocket: 'rocket', bomb: 'throw', shield: 'shieldOn', star: 'star', magnet: 'magnet' };
 const HIT_SOUND = { oil: 'slip', banana: 'spin', snowball: 'freeze' };
-import { BTN, PLAYER_COLORS , CAR_TYPES } from '../shared/config.js';
+import { BTN, PLAYER_COLORS, CAR_TYPES, KARTS } from '../shared/config.js';
 import { TUTORIAL_HTML } from '../shared/tutorial.js';
 import { layoutViewports } from './game-layout.js';
 export { layoutViewports };
@@ -169,11 +170,14 @@ export class Game {
     this.colors = this.colors.map((c, i) => (!this.race.karts[i].human && this.colors.some((h, j) => j !== i && this.race.karts[j].human && h === c) ? PLAYER_COLORS[(i + 4) % 8] : c));
 
     this.disposeKarts();
-    this.podiumOn = false;
+    this.podiumOn = false; this.cardLeft = 1;
     this.hud.classList.remove('podium');
     this.itemVis?.dispose();
     this.itemVis = this.race.items ? new ItemVisuals(this.scene, this.race.items, { sparks: this.sparks, flames: this.flames, smoke: this.smoke }) : null;
-    this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i], k.human ? this.room.players[i]?.car : 'balanced'));
+    // Players drive the kart they picked on their phone; CPUs get designs nobody picked (while there are any).
+    const picked = new Set(this.humans.map((s) => this.room.players[s].kart)), spare = shuffle(Object.keys(KARTS).filter((d) => !picked.has(d)));
+    this.designs = this.race.karts.map((k, i) => (k.human ? this.room.players[i]?.kart || 'classic' : spare.pop() || 'classic'));
+    this.kartObjs = this.race.karts.map((k, i) => this.makeKartObj(this.colors[i], this.designs[i]));
     this.race.karts.forEach((k, i) => { if (k.out) this.kartObjs[i].root.visible = false; }); // time trial / CPUs off: no CPU cars
     if (this.itemVis) for (const o of this.kartObjs) this.itemVis.decorate(o);
     this.introT = this.introDur = INTRO_SECONDS; // camera fly-over before the countdown
@@ -200,9 +204,9 @@ export class Game {
     this.loadGhost();
   }
 
-  makeKartObj(color, carType = 'balanced') {
+  makeKartObj(color, design = 'classic') {
     const root = new THREE.Group();
-    const body = makeKartModel(this.models, color, carType || 'balanced');
+    const body = makeKartModel(this.models, color, design);
     root.add(body);
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.position.y = 0.025;
@@ -211,13 +215,17 @@ export class Game {
     const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const flame = new THREE.Group(), outer = new THREE.Mesh(this.flameGeo, glow(0xff8a1e, 0.8)), core = new THREE.Mesh(this.flameGeo, glow(0xfff2c8, 0.95));
     core.scale.set(0.5, 0.5, 0.6);
-    flame.add(outer, core);
-    flame.position.set(0, 0.55, -2.35); // behind the gearbox
+    const { wheels, chassis, driver, brake, detail, exhausts, box, rear } = body.userData;
+    exhausts.forEach((p, i) => { // one at the end of every exhaust pipe
+      const jet = i ? flame.children[0].clone() : new THREE.Group();
+      if (!i) jet.add(outer, core);
+      jet.position.copy(p); jet.scale.setScalar(exhausts.length > 1 ? 0.8 : 1);
+      flame.add(jet);
+    });
     flame.visible = false;
     root.add(flame);
     this.scene.add(root);
-    const { wheels, chassis, brake } = body.userData;
-    return { root, body, chassis, brake, flame, flameMats: [outer.material, core.material], wheels, spin: 0, steer: 0, bounce: 0, bounceV: 0, sparkAcc: 0, flameAcc: 0, smokeAcc: 0, trailAcc: 0, dustAcc: 0, skid: [null, null], fov: CAMERA.fov,
+    return { root, body, shadow, chassis, driver, brake, detail, exhausts, box, rear, flame, flameMats: [outer.material, core.material], wheels, roll: 0, steer: 0, bumpT: 0, bounce: 0, bounceV: 0, sparkAcc: 0, flameAcc: 0, smokeAcc: 0, trailAcc: 0, dustAcc: 0, skid: [null, null], fov: CAMERA.fov,
       v: { x: 0, y: 0, z: 0, heading: 0, yaw: 0, hop: 0 } }; // v = the smoothed position that is drawn (see interpolate)
   }
 
@@ -558,10 +566,19 @@ export class Game {
       o.chassis.rotation.set(k.pitch, 0, k.roll * 1.15); // nose dips when braking, body leans in corners
       o.chassis.position.y = o.bounce;
       const braking = k.input.brake && k.speed > 1;
-      if (o.braking !== braking) { o.braking = braking; o.brake.color.set(braking ? 0xff2a1a : 0x4a0806); }
+      if (o.braking !== braking) { o.braking = braking; o.brake(braking); }
       // Wheels roll with the car's speed; front wheels follow the steering.
-      o.spin = (o.spin + (this.paused ? 0 : k.speed * dt) / WHEEL_RADIUS) % (Math.PI * 2);
-      for (const name in o.wheels) { const w = o.wheels[name]; w.rotation.x = o.spin; if (name[0] === 'f') w.rotation.y = o.steer; }
+      // On grass and kerbs each wheel also hops by itself, below a steadier body.
+      const step = this.paused ? 0 : k.speed * dt, kerb = Math.abs(Math.abs(k.lat) - 7.8) < 0.7, rough = Math.min(1, Math.abs(k.speed) / 14) * (k.offroad ? 0.05 : kerb ? 0.022 : 0.004);
+      o.roll += step;
+      let wi = 0;
+      for (const name in o.wheels) {
+        const w = o.wheels[name], u = w.userData, p = wi++;
+        w.rotation.x = (w.rotation.x + step / u.r) % (Math.PI * 2);
+        if (name[0] === 'f') w.rotation.y = o.steer;
+        w.position.y = u.y + Math.max(0, Math.sin(o.roll * 1.9 + p * 2.3) + Math.sin(o.roll * 0.83 + p)) * rough;
+      }
+      o.driver.rotation.z += (-k.roll * 0.5 - o.steer * 0.06 - o.driver.rotation.z) * Math.min(1, dt * 8); // the racer leans into the turn
       o.root.visible = !(k.recoverT > 0) || Math.sin(k.recoverT * 22) > -0.4; // blinks while it is being put back
       o.flame.visible = k.boostT > 0;
       if (o.flame.visible) {
@@ -610,6 +627,8 @@ export class Game {
       cam.lookAt(look);
       if (this.camHook) this.camHook(cam, k, i); // screenshots: a free camera can take over (window.__kpGame.camHook)
 
+      // Full models close to this view's camera, light ones further away
+      r.karts.forEach((q, j) => { if (!q.out) { const w = this.kartObjs[j]; w.detail((w.v.x - cam.position.x) ** 2 + (w.v.z - cam.position.z) ** 2 < 24 * 24); } });
       // Boost "speed" feel: the field of view widens a little while boosting.
       const o = this.kartObjs[slot];
       const fovGoal = CAMERA.fov + (k.boostT > 0 ? (k.itemBoostT > 0 ? CAMERA.boostFov : CAMERA.miniFov) : 0);
@@ -663,7 +682,7 @@ export class Game {
         // 75 % from the outside wheel. "Outside" follows driftSide, so the spray swings across smoothly.
         const outer = Math.random() < 0.75;
         const wheelSide = outer ? -Math.sign(side || 1) : Math.sign(side || 1);
-        const [x, y, z] = at(wheelSide * 0.85, 0.05, -1.85);
+        const [x, y, z] = at(wheelSide * o.rear.x, 0.05, o.rear.z - 0.3);
         const spread = (Math.random() - 0.5) * 2.5;
         const out = -side * 3.2;                // sideways throw toward the outside of the drift
         this.sparks.emit(x, y, z,
@@ -678,12 +697,12 @@ export class Game {
       while (o.smokeAcc >= 1) {
         o.smokeAcc -= 1;
         const w = Math.random() < 0.5 ? -1 : 1;
-        const [x, y, z] = at(w * 0.85, 0.15, -1.85);
+        const [x, y, z] = at(w * o.rear.x, 0.15, o.rear.z - 0.3);
         this.tmpColor.setRGB(0.86, 0.86, 0.88);
         this.smoke.emit(x, y, z, vx * 0.25 + (Math.random() - 0.5), 0.6 + Math.random() * 0.8, vz * 0.25 + (Math.random() - 0.5), 0.7 + Math.random() * 0.5, this.tmpColor, -0.3, 0.9, 1.8);
       }
       for (let w = 0; w < 2; w++) {
-        const [x, , z] = at(w ? 0.85 : -0.85, 0, -1.7);
+        const [x, , z] = at(w ? o.rear.x : -o.rear.x, 0, o.rear.z - 0.1);
         const last = o.skid[w];
         if (last && Math.hypot(x - last[0], z - last[1]) > 0.35) { this.skids.add(last[0], last[1], x, z, k.y + 0.115, 0.34); o.skid[w] = [x, z]; }
         else if (!last) o.skid[w] = [x, z];
@@ -698,11 +717,21 @@ export class Game {
       o.flameAcc += dt * 70;
       while (o.flameAcc >= 1) {
         o.flameAcc -= 1;
-        const [x, y, z] = at((Math.random() - 0.5) * 0.3, 0.55 + (Math.random() - 0.5) * 0.2, -2.9);
+        const e = o.exhausts[Math.floor(Math.random() * o.exhausts.length)], [x, y, z] = at(-e.x + (Math.random() - 0.5) * 0.12, e.y + (Math.random() - 0.5) * 0.12, e.z - 0.5);
         this.tmpColor.setHSL(0.05 + Math.random() * 0.08, 1, 0.55);
         this.flames.emit(x, y, z, vx * 0.6 - fx * 9, (Math.random() - 0.3) * 1.5, vz * 0.6 - fz * 9, 0.12 + Math.random() * 0.1, this.tmpColor, 0);
       }
     } else o.flameAcc = 0;
+    // Pulling away hard: grey puffs from the exhausts
+    if (k.input.accel && k.boostT <= 0 && k.speed > 0.5 && k.speed < 16) {
+      o.dustAcc += dt * 16;
+      while (o.dustAcc >= 1) {
+        o.dustAcc -= 1;
+        const e = o.exhausts[Math.floor(Math.random() * o.exhausts.length)], [x, y, z] = at(-e.x, e.y, e.z - 0.1);
+        this.tmpColor.setRGB(0.42, 0.42, 0.45);
+        this.smoke.emit(x, y, z, vx * 0.5 - fx * 2, 0.7 + Math.random() * 0.5, vz * 0.5 - fz * 2, 0.45, this.tmpColor, -0.5, 0.32, 1.5);
+      }
+    } else o.dustAcc = 0;
     // Boost item: speed trail streaming from both sidepods (long-lived, so it draws lines behind the car).
     if (k.itemBoostT > 0 || k.starT > 0) {
       o.trailAcc += dt * 90;
@@ -1006,12 +1035,10 @@ export class Game {
     if (this.gp) this.gp.grid = this.lastOrder;
     this.showPodium();
     if (this.gp) return this.showCupResults();
-    const rows = this.race.results().map((x) => `<tr data-slot="${x.slot}"><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
-      <td>${x.finished ? fmtTime(x.time) : '—'}</td><td>${fmtTime(x.bestLap)}</td></tr>`).join('');
-    this.center.className = 'hud-center results';
-    this.center.innerHTML = `<h2>Results <small>${this.track.def.name}</small></h2><table><tr><th></th><th>Driver</th><th>Time</th><th>Best lap</th></tr>${rows}</table>
-      <div class="res-btns"><button class="btn" data-a="rematch">Rematch <kbd>Enter</kbd></button><button class="btn ghost" data-a="lobby">Back to lobby <kbd>Esc</kbd></button></div>
-      <p class="res-hint">On a phone: DRIFT = rematch, BRAKE = lobby</p>`;
+    this.center.className = 'hud-center results wait';
+    this.center.innerHTML = `<h2>Results <small>${this.track.def.name}, ${this.race.laps} lap${this.race.laps > 1 ? 's' : ''}</small></h2>${this.resultsTable()}
+      <div class="res-btns"><button class="btn" data-a="rematch">Race again <kbd>Enter</kbd></button><button class="btn ghost" data-a="lobby">Return to lobby <kbd>Esc</kbd></button></div>
+      <p class="res-hint">On a phone: DRIFT = race again, BRAKE = return to lobby</p>`;
     this.center.querySelector('[data-a=rematch]').onclick = () => this.rematch();
     this.center.querySelector('[data-a=lobby]').onclick = () => this.exit();
     this.results = { at: performance.now() };
@@ -1043,7 +1070,7 @@ export class Game {
         else if (r.lapRank && r.lapRank <= 10) badges.push(`#${r.lapRank} lap`);
         if (r.lapPb && r.lapRank !== 1) badges.push('Personal best lap');
         if (r.racePb && r.raceRank !== 1) badges.push('Personal best race');
-        const row = this.center.querySelector(`tr[data-slot="${r.slot}"] td:nth-child(2)`);
+        const row = this.center.querySelector(`tr[data-slot="${r.slot}"] td:nth-child(3)`);
         if (row && badges.length) row.insertAdjacentHTML('beforeend', badges.map((b) => ` <span class="badge">${b}</span>`).join(''));
         if (badges.length && this.race.karts[r.slot]?.human) this.room.event(r.slot, { rec: badges[0] });
       }
@@ -1077,7 +1104,8 @@ export class Game {
       const r = await fetch(`/api/ghost?track=${this.opts.track}`);
       const { ghost } = await r.json();
       if (!ghost || !this.running) return;
-      const obj = makeKartModel(this.models, '#ffffff');
+      const obj = makeKartModel(this.models, '#ffffff', 'apex');
+      obj.userData.detail(false);
       disposeKartModel(obj); // the ghost has its own see-through material
       const mat = new THREE.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.33, depthWrite: false });
       obj.traverse((m) => { if (m.isMesh) m.material = mat; });
@@ -1109,21 +1137,39 @@ export class Game {
 
   // ---- podium: the victory stage with the top three (src/game/podium.js) ----
   showPodium() {
-    if (!this.podium) {
-      const title = this.gp ? `${this.gp.name} · ${this.track.def.name}` : this.track.def.name;
-      this.podium = new Podium({ sky: this.track.def.theme.sky, title });
-    }
+    this.podium ||= new Podium({ title: this.gp ? `${this.gp.name}, ${this.track.def.name}` : this.track.def.name, renderer: this.renderer, quality: this.q });
     const top = this.race.results().slice(0, 3);
-    this.podium.show(top.map((x) => ({ obj: this.kartObjs[x.slot], name: this.names[x.slot], color: this.colors[x.slot] })));
+    this.hud.insertAdjacentHTML('afterbegin', '<div class="pod-fade"></div>');
+    setTimeout(() => this.hud.querySelector('.pod-fade')?.remove(), 1200);
+    this.podium.show(top.map((x) => ({ obj: this.kartObjs[x.slot], name: this.names[x.slot], color: this.colors[x.slot],
+      time: x.finished ? fmtTime(x.time) : 'Not finished', kart: KARTS[this.designs[x.slot]].name })), {
+      // Each place is revealed on that player's phone at the moment their kart lands on the TV
+      onLand: (i) => {
+        const x = top[i];
+        sfx.play(i ? 'drop' : 'explosion', i ? 1 : 0.35);
+        sfx.play(i ? 'got' : 'finish');
+        if (x.human) this.room.event(x.slot, { place: i + 1, haptic: i ? [50, 40, 50] : [80, 50, 80, 50, 250] });
+      },
+    });
     this.podiumOn = true;
     this.hud.classList.add('podium');
   }
 
   drawPodium(dt) {
-    // The results card takes the right side: measure it now and then and frame the podium beside it
-    const W = this.container.clientWidth, now = performance.now();
-    if (now - (this.cardT || 0) > 500) { this.cardT = now; this.cardLeft = this.center.classList.contains('results') ? (this.center.getBoundingClientRect().left - this.container.getBoundingClientRect().left) / W : 0.5; }
-    this.podium.draw(this.renderer, dt, W, this.container.clientHeight, this.cardLeft);
+    // The results card slides in after the ceremony; measure it now and then and frame the podium beside it
+    const W = this.container.clientWidth, H = this.container.clientHeight, now = performance.now();
+    if (this.podium.t >= CUES.card && this.center.classList.contains('wait')) { this.center.classList.remove('wait'); this.cardT = 0; }
+    if (this.podium.t < CUES.card) this.cardLeft = 1;
+    else if (now - (this.cardT || 0) > 500) { this.cardT = now; this.cardLeft = Math.max(0.3, 1 - (this.center.offsetWidth + W * 0.03) / W); }
+    this.podium.draw(this.renderer, dt, W, H, this.cardLeft);
+  }
+
+  /** Final order with each driver's kart in their colour. Same rows for a single race and a cup race. */
+  resultsTable(points = false) {
+    return `<table class="res-table"><tr><th></th><th></th><th>Driver</th><th>Time</th><th>Best lap</th>${points ? '<th>Pts</th>' : ''}</tr>${this.race.results().map((x) => `
+      <tr data-slot="${x.slot}" class="${x.position === 1 ? 'first' : ''}"><td><b class="pl p${x.position}">${x.position}</b></td><td class="res-kart">${kartPic(this.designs[x.slot], this.colors[x.slot])}</td>
+      <td><span class="res-name">${this.names[x.slot]}</span><span class="res-model">${KARTS[this.designs[x.slot]].name}${x.human ? '' : ', CPU'}</span></td>
+      <td>${x.finished ? fmtTime(x.time) : '—'}</td><td>${fmtTime(x.bestLap)}</td>${points ? `<td class="pts">+${pointsFor(x.position)}</td>` : ''}</tr>`).join('')}</table>`;
   }
 
   /** Grand Prix: race result with points, then the cup standings; next race or the final ranking. */
@@ -1133,24 +1179,22 @@ export class Game {
     const before = [...gp.points];
     for (const x of res) gp.points[x.slot] += pointsFor(x.position);
     const last = gp.index === cup.tracks.length - 1;
-    const rows = res.map((x) => `<tr data-slot="${x.slot}"><td>${ordinal(x.position)}</td><td><i style="background:${this.colors[x.slot]}"></i>${this.names[x.slot]}${x.human ? '' : ' <em>CPU</em>'}</td>
-      <td>${x.finished ? fmtTime(x.time) : '—'}</td><td>${fmtTime(x.bestLap)}</td><td class="pts">+${pointsFor(x.position)}</td></tr>`).join('');
     const standing = [0, 1, 2, 3].filter((slot) => !this.race.karts[slot].out).sort((a, b) => gp.points[b] - gp.points[a] || a - b);
-    const srows = standing.map((slot, i) => `<tr class="${last && i === 0 ? 'winner' : ''}"><td>${last ? ['🏆', '🥈', '🥉', '4th'][i] : ordinal(i + 1)}</td>
+    const srows = standing.map((slot, i) => `<tr class="${last && i === 0 ? 'winner' : ''}"><td><b class="pl p${i + 1}">${i + 1}</b></td>
       <td><i style="background:${this.colors[slot]}"></i>${this.names[slot]}${this.race.karts[slot].human ? '' : ' <em>CPU</em>'}</td>
       <td class="pts">${gp.points[slot]}</td><td class="muted">${gp.points[slot] - before[slot] ? `+${gp.points[slot] - before[slot]}` : ''}</td></tr>`).join('');
     const nextName = last ? '' : TRACKS[cup.tracks[gp.index + 1]].name;
-    this.center.className = 'hud-center results cup';
+    this.center.className = 'hud-center results cup wait';
     this.center.innerHTML = `<h2>${cup.name} <small>Race ${gp.index + 1} of ${cup.tracks.length} · ${this.track.def.name}</small></h2>
-      <div class="cup-cols"><table><tr><th></th><th>Driver</th><th>Time</th><th>Best lap</th><th>Pts</th></tr>${rows}</table>
+      <div class="cup-cols">${this.resultsTable(true)}
       <div><h3>${last ? 'Final standings' : 'Cup standings'}</h3><table class="standing">${srows}</table></div></div>
       <div class="res-btns">${last
-        ? '<button class="btn" data-a="again">Play the cup again <kbd>Enter</kbd></button><button class="btn ghost" data-a="lobby">Back to lobby <kbd>Esc</kbd></button>'
+        ? '<button class="btn" data-a="again">Race again <kbd>Enter</kbd></button><button class="btn ghost" data-a="lobby">Return to lobby <kbd>Esc</kbd></button>'
         : `<button class="btn" data-a="next">Next race: ${nextName} <kbd>Enter</kbd></button><button class="btn ghost" data-a="lobby">Quit the cup <kbd>Esc</kbd></button>`}</div>
-      <p class="res-hint">On a phone: DRIFT = ${last ? 'play again' : 'next race'}, BRAKE = lobby</p>`;
+      <p class="res-hint">On a phone: DRIFT = ${last ? 'race again' : 'next race'}, BRAKE = return to lobby</p>`;
     if (last) {
       const w = standing[0];
-      this.center.querySelector('h2').insertAdjacentHTML('afterend', `<p class="cup-winner">🏆 ${this.names[w]} wins the ${cup.name}!</p>`);
+      this.center.querySelector('h2').insertAdjacentHTML('afterend', `<p class="cup-winner">${this.names[w]} wins the ${cup.name}!</p>`);
     }
     this.center.querySelector('[data-a=next]')?.addEventListener('click', () => this.nextCupRace());
     this.center.querySelector('[data-a=again]')?.addEventListener('click', () => this.nextCupRace(true));

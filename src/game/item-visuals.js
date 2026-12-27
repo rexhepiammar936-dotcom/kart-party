@@ -212,7 +212,9 @@ export class ItemVisuals {
     const mat = bubbleMaterial(0x58d2ff);
     this.bubbleMats.push(mat);
     const bubble = new THREE.Mesh(this.bubbleGeo, mat);
-    bubble.scale.set(1.75, 1.3, 3.5); bubble.position.y = 0.9; bubble.visible = false; bubble.renderOrder = 6;
+    const b = o.box, top = b.max.y; // sized to this kart
+    o.bub = [Math.max(b.max.x, 1.05) * 1.42, top * 0.74, (b.max.z - b.min.z) * 0.64];
+    bubble.scale.set(...o.bub); bubble.position.y = top * 0.48; bubble.visible = false; bubble.renderOrder = 6;
     const ring = new THREE.Group(); // spins; the horseshoe inside keeps its tilt
     ring.add(this.magnet.clone(true));
     ring.position.y = 2.35; ring.visible = false;
@@ -443,14 +445,14 @@ export class ItemVisuals {
         o.bubble.material.uniforms.t.value = t;
         o.bubble.material.uniforms.a.value = pop < 1 ? 1.6 * (1 - pop) : 1;
         const p = pop < 1 ? 1 + pop * 0.7 : 1 + Math.sin(t * 5) * 0.03;
-        o.bubble.scale.set(1.75 * p, 1.3 * p, 3.5 * p);
+        o.bubble.scale.set(o.bub[0] * p, o.bub[1] * p, o.bub[2] * p);
       }
       o.ice.visible = k.frozenT > 0 && k.starT <= 0;
       if (o.ice.visible) o.ice.rotation.z = k.frozenT < 0.35 ? Math.sin(t * 70) * 0.05 : 0; // shakes just before it breaks
       o.magnetRing.visible = k.magnetT > 0;
       if (k.magnetT > 0) {
         o.magnetRing.rotation.y = t * 4;
-        o.magnetRing.position.y = 2.35 + Math.sin(t * 5) * 0.1;
+        o.magnetRing.position.y = o.box.max.y + 0.75 + Math.sin(t * 5) * 0.1;
         if (Math.random() < dt * 25) {
           const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 6;
           tmpC.set(0x7fdcff);

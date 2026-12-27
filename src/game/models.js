@@ -1,7 +1,8 @@
 // Loads the Kenney Racing Kit models (CC0) used by the game.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { mergeColored } from './static-batch.js';
+import { kartMaterial } from './kart-material.js';
+import { KARTS } from '../shared/config.js';
 
 // Kenney Racing Kit (CC0): only the light posts are still used (plants are made in scenery.js).
 export const MODEL_NAMES = ['lightPostLarge'];
@@ -17,17 +18,13 @@ export const GP_MODELS = [
 
 const BASE = '/models/racing-kit/';
 const GP_BASE = '/models/gp/';
-// The players' car: "1990s high-nose racer" from the same 3dassets.dev pack (CC0).
-const CAR_URL = GP_BASE + 'high-nose-racer.glb';
-// One look per car type (same pack, CC0): Balanced = high-nose racer, Speed = the low ground-effect
-// racer, Grip = the wide wedge-airbox racer.
-const CAR_TYPE_MODELS = { racer_speed: GP_BASE + 'ground-effect-racer.glb', racer_grip: GP_BASE + 'wedge-airbox-racer.glb' };
+const KART_BASE = '/models/karts/'; // our own designs, see scripts/karts
 let cache = null;
 
 export function loadModels(onProgress) {
   if (cache) return cache;
   const loader = new GLTFLoader();
-  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ...GP_MODELS.map((n) => [n, GP_BASE + n + '.glb']), ['racer', CAR_URL], ...Object.entries(CAR_TYPE_MODELS),
+  const urls = [...MODEL_NAMES.map((n) => [n, BASE + n + '.glb']), ...GP_MODELS.map((n) => [n, GP_BASE + n + '.glb']), ...Object.keys(KARTS).map((id) => ['kart:' + id, KART_BASE + id + '.glb']),
     ...ARC_MODELS.map((n) => ['arc:' + n, ARC_BASE + n + '.glb'])];
   let done = 0;
   cache = Promise.all(urls.map(([n, url]) => loader.loadAsync(url).then((g) => {
@@ -38,98 +35,61 @@ export function loadModels(onProgress) {
   return cache;
 }
 
-// The racer is used at real size (5.4 m), matching the real-size track pieces (12 m road).
-export const CAR_SCALE = 1;
-export const WHEEL_RADIUS = 0.36 * CAR_SCALE;
-// The racer's nose points along +Z (stated on its asset page), our forward direction.
-export const KART_MODEL_YAW = 0;
-
-/** The car's parts as loaded: clones the model and finds (or makes) one pivot per wheel. */
-function carParts(models, carType) {
-  const car = (models['racer_' + carType] || models.racer).clone(true);
-  car.position.set(0, 0, 0);
-  const wheels = {};
-  for (const w of WHEELS) {
-    // The high-nose racer already groups each wheel under a node at the wheel centre.
-    const group = car.getObjectByName('wheel-' + w);
-    if (group && !group.isMesh) { wheels[w] = group; continue; }
-    const parts = [];
-    car.traverse((o) => { if (o.name.includes('/wheel-' + w + '/')) parts.push(o); });
-    if (!parts.length) continue;
-    const rubber = parts.find((o) => o.name.endsWith('/rubber')) || parts[0];
-    const pivot = new THREE.Group();
-    pivot.position.copy(rubber.position);
-    rubber.parent.add(pivot);
-    for (const p of parts) { p.position.sub(pivot.position); pivot.add(p); }
-    wheels[w] = pivot;
-  }
-  const holder = new THREE.Group();
-  holder.add(car); holder.scale.setScalar(CAR_SCALE); holder.rotation.y = KART_MODEL_YAW;
-  holder.updateMatrixWorld(true);
-  return { holder, wheels };
-}
+// ---- karts ----
+// Each kart file has a body, a driver and four wheels (every wheel with its own pivot), each in a full and a
+// "~far" version, and markers where the exhausts end. Geometry is read once and shared by every kart.
 const WHEELS = ['front-left', 'front-right', 'rear-left', 'rear-right'];
-
-// Merged geometry per car type, made once and shared by every car of every race: the ~27 meshes of a
-// model become 4 body parts (paint, metal, matte, glass) and 1 mesh per wheel.
-const protoCache = {};
-function carProto(models, carType) {
-  if (protoCache[carType]) return protoCache[carType];
-  const { holder, wheels } = carParts(models, carType);
-  const isWheel = new Map();
-  for (const [w, node] of Object.entries(wheels)) node.traverse((o) => isWheel.set(o, w));
-  const body = { paint: [], metal: [], matte: [], glass: [] }, wheel = {}, white = new THREE.Color(1, 1, 1);
-  const box = new THREE.Box3();
-  holder.traverse((o) => {
-    if (!o.isMesh) return;
-    const w = isWheel.get(o), name = o.material.name;
-    if (w) {
-      const c = new THREE.Vector3().setFromMatrixPosition(wheels[w].matrixWorld);
-      const e = (wheel[w] ||= { pos: c, items: [] });
-      e.items.push({ geo: o.geometry, matrix: new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z).multiply(o.matrixWorld), color: name === 'rubber' ? TYRE : name === 'alloy' ? RIM : o.material.color });
-    } else {
-      const cls = name === 'paint' ? 'paint' : name === 'glass' ? 'glass' : name === 'steel' || name === 'alloy' ? 'metal' : 'matte';
-      body[cls].push({ geo: o.geometry, matrix: o.matrixWorld.clone(), color: cls === 'paint' ? white : o.material.color });
-      box.expandByObject(o);
-    }
-  });
-  const proto = { body: {}, wheel: {}, box };
-  for (const [k, items] of Object.entries(body)) if (items.length) proto.body[k] = mergeColored(items);
-  for (const [w, e] of Object.entries(wheel)) proto.wheel[w] = { pos: e.pos, geo: mergeColored(e.items) };
-  return (protoCache[carType] = proto);
+const protos = {};
+function kartProto(models, id) {
+  if (protos[id]) return protos[id];
+  const scene = models['kart:' + id];
+  scene.updateMatrixWorld(true);
+  const root = scene.children[0], geo = (name, moveToKart) => {
+    const node = root.children.find((c) => c.userData.name === name || c.name === name.replace('~', '')) , mesh = node.children[0], src = mesh.geometry, g = new THREE.BufferGeometry();
+    // positions are stored as whole half-millimetres: turn them into metres once
+    const p = src.attributes.position, out = new Float32Array(p.count * 3), s = mesh.scale.x, o = moveToKart ? node.position : ZERO;
+    for (let i = 0; i < p.count; i++) { out[i * 3] = p.getX(i) * s + o.x; out[i * 3 + 1] = p.getY(i) * s + o.y; out[i * 3 + 2] = p.getZ(i) * s + o.z; }
+    g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+    for (const k of ['normal', 'color', '_pbr']) g.setAttribute(k, src.attributes[k]);
+    g.setIndex(src.index); g.computeBoundingSphere(); g.computeBoundingBox();
+    return { g, at: node.position.clone() };
+  };
+  const box = new THREE.Box3(), pr = { body: geo('body', true).g, bodyFar: geo('body~far', true).g, driver: geo('driver', true).g, driverFar: geo('driver~far', true).g, wheels: {}, exhausts: [], box };
+  for (const w of WHEELS) { const a = geo('wheel-' + w); pr.wheels[w] = { near: a.g, far: geo('wheel-' + w + '~far').g, at: a.at, r: w[0] === 'f' ? root.userData.frontRadius : root.userData.rearRadius }; }
+  for (const c of root.children) if (c.name.startsWith('exhaust')) pr.exhausts.push(c.position.clone());
+  box.union(pr.body.boundingBox).union(pr.driver.boundingBox);
+  return (protos[id] = pr);
 }
-const TYRE = new THREE.Color(0x1a1a1d), RIM = new THREE.Color(0xd8dde2);
-const lightGeo = new THREE.BoxGeometry(0.34, 0.1, 0.06);
+const ZERO = new THREE.Vector3();
 
 /**
- * A player's car in the player's colour. Returns a Group with userData {wheels, chassis, brake, mats}:
- * the chassis leans and dips on its suspension while the wheels stay on the road, wheels spin
- * (rotation.x) and the front ones steer (rotation.y), and `brake` is the tail light's material.
+ * A player's kart in the player's colour. Returns a Group with userData:
+ *   chassis   leans and dips on its suspension (body + driver) while the wheels stay on the road
+ *   driver    the racer, for small movements of their own
+ *   wheels    {name: mesh}, spin = rotation.x, steer = rotation.y; mesh.userData = {r: radius, y: rest height}
+ *   exhausts  [Vector3], brake(on), detail(near): full model or the light one, box: size
  */
-export function makeKartModel(models, color, carType = 'balanced') {
-  const type = models['racer_' + carType] ? carType : 'balanced';
-  const proto = carProto(models, type);
-  const mats = {
-    paint: new THREE.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.25, vertexColors: true }),
-    metal: new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.75, vertexColors: true }),
-    matte: new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, vertexColors: true }),
-    glass: new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.6, vertexColors: true }),
-  };
-  mats.paint.emissive.set(color); mats.paint.emissiveIntensity = 0.1; // keeps the player's colour readable in shade
-  const root = new THREE.Group(), chassis = new THREE.Group(), wheels = {};
+export function makeKartModel(models, color, id = 'classic') {
+  const pr = kartProto(models, models['kart:' + id] ? id : 'classic');
+  const mat = kartMaterial(color), root = new THREE.Group(), chassis = new THREE.Group(), wheels = {};
   root.add(chassis);
-  for (const [k, geo] of Object.entries(proto.body)) { const m = new THREE.Mesh(geo, mats[k]); m.receiveShadow = true; chassis.add(m); }
-  for (const [w, { pos, geo }] of Object.entries(proto.wheel)) {
-    const m = new THREE.Mesh(geo, mats.matte);
-    m.position.copy(pos); m.rotation.order = 'YXZ'; // steer around Y first, then spin around the axle
-    root.add(m); wheels[w] = m;
+  const mesh = (g, parent) => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; parent.add(m); return m; };
+  const body = mesh(pr.body, chassis), driver = mesh(pr.driver, chassis);
+  for (const [w, q] of Object.entries(pr.wheels)) {
+    const m = wheels[w] = mesh(q.near, root);
+    m.position.copy(q.at); m.rotation.order = 'YXZ'; // steer around Y first, then spin around the axle
+    m.userData = { r: q.r, y: q.at.y };
   }
-  const brake = new THREE.MeshBasicMaterial({ color: 0x4a0806 });
-  const light = new THREE.Mesh(lightGeo, brake);
-  light.position.set(0, 0.42, proto.box.min.z - 0.01);
-  chassis.add(light);
-  root.userData = { wheels, chassis, brake, mats };
+  let near = true;
+  root.userData = { chassis, driver, wheels, mat, exhausts: pr.exhausts, box: pr.box, rear: pr.wheels['rear-left'].at,
+    brake: (on) => { mat.userData.kart.uBrake.value = on ? 1 : 0; },
+    detail: (full) => {
+      if (full === near) return;
+      near = full;
+      body.geometry = full ? pr.body : pr.bodyFar; driver.geometry = full ? pr.driver : pr.driverFar;
+      for (const w of WHEELS) wheels[w].geometry = full ? pr.wheels[w].near : pr.wheels[w].far;
+    } };
   return root;
 }
-/** Frees a car's own materials (its geometry is shared and stays). */
-export function disposeKartModel(root) { for (const m of Object.values(root.userData.mats || {})) m.dispose(); root.userData.brake?.dispose(); }
+/** Frees a kart's own material (its geometry is shared and stays). */
+export function disposeKartModel(root) { root.userData.mat.dispose(); }

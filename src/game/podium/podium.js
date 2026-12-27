@@ -1,244 +1,221 @@
-// The victory stage shown after a race: its own small scene with the top three cars.
-// Round stage with a glowing rim, metallic gold/silver/bronze steps, the winner on a slowly turning
-// platform next to a trophy, name boards, a big screen with the winner's name, spotlights, sweeping
-// coloured lights, fireworks and confetti. Everything is built from Three.js shapes (no files).
+// The victory ceremony: its own small scene with the real karts of the race.
+//   stage.js      floor, platforms, WINNER screen, flags, audience
+//   trophies.js   the three trophies
+//   materials.js  metals, text and easing shared by all of them
+// This file is the director: lights, the timeline (CUES), the karts' little performances, camera and particles.
+// It only shows the result the race gives it; it never works out places itself.
 import * as THREE from 'three';
-import { Particles } from './particles.js';
+import { Particles } from '../particles.js';
+import { sceneClock } from '../scenery.js';
+import { PLACE, makeMaterials, clamp01, easeOut, easeInOut, overshoot } from './materials.js';
+import { PLATFORMS, SCREEN, makeStage, setBoard, setScreen } from './stage.js';
+import { makeTrophy } from './trophies.js';
 
-// The name boards float above the cars; the big screen hangs higher, and its text keeps to the part that the
-// boards can't reach from any camera position. So the two never overlap, whatever the window size.
-const SCREEN_Y = 11.6, BOARD_UP = 3.3;
-const FONT = '"Saira Variable", system-ui, sans-serif';
-/** Text that shrinks until it fits `max` pixels. */
-function fitText(g, text, x, y, max, size, weight) {
-  do { g.font = `${weight} ${size}px ${FONT}`; size -= 2; } while (g.measureText(text).width > max && size > 18);
-  g.fillText(text, x, y);
-}
-const STEPS = [
-  { x: 0, h: 2.2, color: 0xe2b23a, label: '1' },
-  { x: -6.2, h: 1.45, color: 0xb9c3d1, label: '2' },
-  { x: 6.2, h: 0.95, color: 0xc07a45, label: '3' },
-];
+/** Seconds from the start of the ceremony. `land` = when 1st, 2nd, 3rd touch down. */
+export const CUES = { rise: [1.0, 0.65, 0.3], land: [5.0, 3.4, 2.1], column: 5.2, trophy: 5.7, screen: 5.2, card: 7.8 };
+const FALL = 0.55;                 // seconds a kart drops before it lands
+const TURN = [0, 0.45, -0.45];       // how the karts are angled towards the middle
+const TROPHY_AT = [[0, 0, -3.45], [-2.45, 0, 2.05], [2.45, 0, 2.05]]; // on the deck, beside or behind the kart
 
-function canvasTex(w, h, draw) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
+const CAM_Y = 7.6;
+// Points that must stay in the picture: platform feet and the corners of the screen's truss
+const FRAME = [[-11.2, 0, 4.6], [11.2, 0, 4.6], [-10.9, 3, 0], [10.9, 3, 0], [-10.9, SCREEN.y + SCREEN.h / 2 + 1.2, SCREEN.z], [10.9, SCREEN.y + SCREEN.h / 2 + 1.2, SCREEN.z]];
 
 export class Podium {
-  constructor({ sky = 0x2a3a6a, title = '' } = {}) {
+  constructor({ title = '', quality = {}, renderer }) {
+    this.title = title; this.renderer = renderer;
     this.disposables = [];
-    const keep = (x) => { this.disposables.push(x); return x; };
+    const keep = (this.keep = (x) => { this.disposables.push(x); return x; });
     const scene = (this.scene = new THREE.Scene());
-    scene.fog = new THREE.Fog(0x10142a, 60, 160);
-    // Sky: a gradient dome (evening blue at the top, warm near the horizon)
-    const top = new THREE.Color(0x0d1330), mid = new THREE.Color(sky).lerp(new THREE.Color(0x3a2a6a), 0.5), low = new THREE.Color(0xf09a5a);
-    const skyMat = keep(new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false,
-      uniforms: { top: { value: top }, mid: { value: mid }, low: { value: low } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 vP;
-        void main(){ float h = vP.y; vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.8, h)) : mix(low, mid, smoothstep(-0.05, 0.15, h)); gl_FragColor = vec4(c, 1.0); }`,
-    }));
-    scene.add(new THREE.Mesh(keep(new THREE.SphereGeometry(150, 32, 16)), skyMat));
-    // Lights
-    scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x2a2030, 0.9));
-    const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(8, 20, 18); scene.add(key);
-    this.spots = STEPS.map((s, i) => {
-      const sp = new THREE.SpotLight(i === 0 ? 0xfff2cc : 0xffffff, i === 0 ? 900 : 500, 40, 0.38, 0.5, 1.4);
-      sp.position.set(s.x, 18, 7);
-      sp.target.position.set(s.x, s.h, 0);
-      scene.add(sp, sp.target);
-      return sp;
-    });
-    this.sweep = [0xff4fa0, 0x4fc3ff].map((c, i) => {
-      const sp = new THREE.SpotLight(c, 500, 60, 0.3, 0.6, 1.2);
-      sp.position.set(i ? 16 : -16, 14, -6);
-      scene.add(sp, sp.target);
-      return sp;
-    });
-    // Ground and the round stage with a glowing rim
-    const ground = new THREE.Mesh(keep(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2)), keep(new THREE.MeshStandardMaterial({ color: 0x1a1d2a, roughness: 0.9 })));
-    scene.add(ground);
-    const stage = new THREE.Mesh(keep(new THREE.CylinderGeometry(15, 15.6, 0.6, 64)), keep(new THREE.MeshStandardMaterial({ color: 0x23263a, roughness: 0.35, metalness: 0.5 })));
-    stage.position.y = 0.3; scene.add(stage);
-    const rimMat = keep(new THREE.MeshBasicMaterial({ color: 0xffd36a }));
-    const rim = new THREE.Mesh(keep(new THREE.TorusGeometry(15.3, 0.12, 8, 96).rotateX(Math.PI / 2)), rimMat);
-    rim.position.y = 0.62; scene.add(rim);
-    this.rimMat = rimMat;
-    // Steps: metallic blocks with a glowing top edge and the number on the front
-    for (const s of STEPS) {
-      const metal = keep(new THREE.MeshStandardMaterial({ color: s.color, metalness: 0.75, roughness: 0.28 }));
-      const face = keep(new THREE.MeshStandardMaterial({ color: s.color, metalness: 0.5, roughness: 0.35,
-        map: keep(canvasTex(256, 256, (g, w, h) => {
-          g.fillStyle = '#' + new THREE.Color(s.color).getHexString(); g.fillRect(0, 0, w, h);
-          g.fillStyle = '#ffffffee'; g.font = '900 190px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.shadowColor = '#0006'; g.shadowBlur = 12; g.fillText(s.label, w / 2, h / 2 + 10);
-        })) }));
-      const box = new THREE.Mesh(keep(new THREE.BoxGeometry(5.6, s.h, 7)), [metal, metal, metal, metal, face, metal]);
-      box.position.set(s.x, 0.6 + s.h / 2, 0);
-      scene.add(box);
-      const edge = new THREE.Mesh(keep(new THREE.BoxGeometry(5.7, 0.08, 7.1)), keep(new THREE.MeshBasicMaterial({ color: 0xfff1c4 })));
-      edge.position.set(s.x, 0.6 + s.h + 0.02, 0);
-      scene.add(edge);
-    }
-    // Turntable for the winner
-    this.turntable = new THREE.Group();
-    this.turntable.position.set(0, 0.6 + STEPS[0].h + 0.05, 0);
-    const disc = new THREE.Mesh(keep(new THREE.CylinderGeometry(3.3, 3.3, 0.1, 48)), keep(new THREE.MeshStandardMaterial({ color: 0x2b2f45, metalness: 0.6, roughness: 0.3 })));
-    this.turntable.add(disc);
-    scene.add(this.turntable);
-    // Trophy next to the winner's step
-    const gold = keep(new THREE.MeshStandardMaterial({ color: 0xffcc33, metalness: 0.95, roughness: 0.18, emissive: 0x3a2800 }));
-    const prof = [[0, 0], [0.9, 0], [0.9, 0.25], [0.35, 0.35], [0.25, 1.1], [0.45, 1.3], [1.05, 1.6], [1.25, 2.6], [1.2, 2.7], [0, 2.7]].map(([x, y]) => new THREE.Vector2(x, y));
-    const trophy = new THREE.Group();
-    trophy.add(new THREE.Mesh(keep(new THREE.LatheGeometry(prof, 40)), gold));
-    for (const sx of [-1, 1]) {
-      const handle = new THREE.Mesh(keep(new THREE.TorusGeometry(0.5, 0.09, 8, 20, Math.PI)), gold);
-      handle.position.set(sx * 1.25, 2.05, 0); handle.rotation.z = sx * Math.PI / 2;
-      trophy.add(handle);
-    }
-    const plinth = new THREE.Mesh(keep(new THREE.BoxGeometry(1.4, 0.9, 1.4)), keep(new THREE.MeshStandardMaterial({ color: 0x1a1a22, roughness: 0.4 })));
-    plinth.position.y = -0.45; trophy.add(plinth);
-    trophy.position.set(3.3, 0.6 + STEPS[0].h + 0.9, 2.2);
-    trophy.scale.setScalar(0.72);
-    scene.add(trophy);
-    this.trophy = trophy;
-    // Big screen behind the stage
-    this.screenMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const screen = new THREE.Mesh(keep(new THREE.PlaneGeometry(26, 9)), this.screenMat);
-    screen.position.set(0, SCREEN_Y, -9);
-    const frame = new THREE.Mesh(keep(new THREE.BoxGeometry(27, 10, 0.6)), keep(new THREE.MeshStandardMaterial({ color: 0x15171f, metalness: 0.5, roughness: 0.5 })));
-    frame.position.set(0, SCREEN_Y, -9.35);
-    for (const x of [-11, 11]) {
-      const leg = new THREE.Mesh(keep(new THREE.BoxGeometry(0.8, SCREEN_Y - 4.5, 0.8)), frame.material);
-      leg.position.set(x, (SCREEN_Y - 4.5) / 2, -9.35); scene.add(leg);
-    }
-    scene.add(frame, screen);
-    this.title = title;
-    // Name boards above the cars (sprites, set in show())
-    this.boards = [0, 1, 2].map(() => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
-      sp.scale.set(5, 1.25, 1); scene.add(sp);
-      return sp;
-    });
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
-    this.confetti = new Particles(scene, 900, 0.32, { additive: false, alpha: 1, floor: 0.65 });
-    this.fireworks = new Particles(scene, 1500, 0.55, { additive: true });
-    this.cars = [];
-    this.t = 0;
-    this.nextFirework = 0.4;
+    this.M = makeMaterials(keep);
+    scene.background = new THREE.Color(0x0b0c11); scene.fog = new THREE.Fog(0x0b0c11, 45, 110);
+    this.quality = { shadows: quality.shadows !== false, reflect: quality.shadows !== false };
+    this.makeEnvironment();
+    this.stage = makeStage(scene, this.M, keep, this.quality);
+    this.lights();
+    // trophies: gold behind the winner on its own column, the others on their decks
+    this.trophies = [0, 1, 2].map((i) => { const t = makeTrophy(i, this.M, keep), g = this.stage.platforms[i].group; t.position.set(TROPHY_AT[i][0], PLATFORMS[i].h, TROPHY_AT[i][2]); t.scale.setScalar(i ? 0.82 : 0.92); g.add(t); return t; });
+    const col = (this.column = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.72, 0.86, 2.5, 8)), this.M.body)); col.position.set(0, PLATFORMS[0].h + 1.25, TROPHY_AT[0][2]); col.castShadow = true; this.stage.platforms[0].group.add(col);
+    for (const y of [-1.2, 1.2]) { const b = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.84, 0.88, 0.12, 8)), this.M.metal[0]); b.position.y = y; col.add(b); }
+    this.camera = new THREE.PerspectiveCamera(36, 1, 0.5, 200);
+    this.confetti = new Particles(scene, 700, 0.42, { additive: false, alpha: 1, floor: 0.04 });
+    this.sparks = new Particles(scene, 1100, 0.42, { additive: true, floor: 0.04 });
     this.color = new THREE.Color();
+    this.acts = [];
   }
 
-  /** places = [{obj (car root with .body), name, color}] in finishing order (up to 3). */
-  show(places) {
-    for (const c of this.cars) c.obj.root.parent?.remove(c.obj.root);
-    this.cars = places.slice(0, 3).map((p, i) => {
-      const s = STEPS[i], o = p.obj;
-      o.root.rotation.set(0, i === 0 ? 0 : i === 1 ? 0.45 : -0.45, 0);
-      o.body.rotation.set(0, 0, 0); o.body.position.y = 0;
-      if (o.flame) o.flame.visible = false;
-      if (i === 0) { o.root.position.set(0, 0.05, 0); this.turntable.add(o.root); }
-      else { o.root.position.set(s.x, 0.6 + s.h, 0); this.scene.add(o.root); }
-      // Name board
-      const board = this.boards[i];
-      board.material.map?.dispose();
-      board.material.map = canvasTex(512, 128, (g, w, h) => {
-        g.fillStyle = '#0d1020d8'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 28); g.fill();
-        g.fillStyle = p.color; g.beginPath(); g.arc(64, h / 2, 26, 0, 7); g.fill();
-        g.textBaseline = 'middle';
-        // Place in amber, then the name, made smaller until it fits the board
-        g.font = `italic 900 52px ${FONT}`; g.fillStyle = '#ffd34a';
-        const place = ['1st', '2nd', '3rd'][i], x0 = 106, x1 = x0 + g.measureText(place).width + 20;
-        g.fillText(place, x0, h / 2 + 3);
-        g.fillStyle = '#fff'; fitText(g, p.name, x1, h / 2 + 3, w - x1 - 24, 52, 800);
-      });
-      board.material.needsUpdate = true;
-      board.position.set(s.x, 0.6 + s.h + BOARD_UP, 0);
-      board.visible = true;
-      return { obj: o, phase: i };
-    });
-    for (let i = this.cars.length; i < 3; i++) this.boards[i].visible = false;
-    // The big screen
-    const w = places[0];
-    this.screenMat.map?.dispose();
-    this.screenMat.map = canvasTex(1024, 354, (g, W, H) => {
-      const grd = g.createLinearGradient(0, 0, W, H);
-      grd.addColorStop(0, '#1b1f3a'); grd.addColorStop(1, '#3a1f4a');
-      g.fillStyle = grd; g.fillRect(0, 0, W, H);
-      // checkered stripes on both sides
-      for (let y = 0; y < H; y += 24) for (let x = 0; x < 72; x += 24) {
-        g.fillStyle = ((x + y) / 24) % 2 ? '#ffffff22' : '#00000033';
-        g.fillRect(x, y, 24, 24); g.fillRect(W - 72 + x, y, 24, 24);
-      }
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillStyle = '#ffd84a'; fitText(g, this.title, W / 2, 52, W - 190, 40, 750);
-      g.fillStyle = w?.color || '#fff'; 
-      g.shadowColor = '#000a'; g.shadowBlur = 18; fitText(g, w ? w.name : '', W / 2, 238, W - 190, 128, 900);
-      g.shadowBlur = 0; g.fillStyle = '#ffffff'; fitText(g, '🏆 WINNER 🏆', W / 2, 130, W - 190, 62, 900);
-    });
-    this.screenMat.needsUpdate = true;
-    this.t = 0;
+  /** Soft boxes around the stage, for reflections in the metal and paint. */
+  makeEnvironment() {
+    const s = new THREE.Scene(), g = new THREE.BoxGeometry(1, 1, 1), mats = [], lamp = (c, i, x, y, z, w, h, d) => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) }); mats.push(m); const b = new THREE.Mesh(g, m); b.position.set(x, y, z); b.scale.set(w, h, d); s.add(b); };
+    s.background = new THREE.Color(0x15161d);
+    lamp(0xffe9c4, 12, 0, 16, 6, 14, 0.3, 5); lamp(0xffffff, 5, -14, 7, 8, 0.3, 8, 6); lamp(0xffffff, 5, 14, 7, 8, 0.3, 8, 6); lamp(0xffb84a, 5, 0, 6, -15, 20, 3, 0.3); lamp(0xfff0dd, 2.6, 0, 5, 18, 22, 5, 0.3); lamp(0x24262d, 1, 0, -4, 0, 60, 0.3, 60);
+    const pm = new THREE.PMREMGenerator(this.renderer), rt = pm.fromScene(s, 0.03);
+    pm.dispose(); g.dispose(); mats.forEach((m) => m.dispose());
+    this.keep(rt); this.scene.environment = rt.texture; this.scene.environmentIntensity = 0.75;
   }
 
+  lights() {
+    const s = this.scene;
+    s.add(new THREE.HemisphereLight(0xaab4e8, 0x1a1712, 0.55));
+    const key = (this.key = new THREE.DirectionalLight(0xfff2dc, 1.5)); key.position.set(7, 19, 15); s.add(key);
+    key.castShadow = this.quality.shadows; key.shadow.mapSize.set(1536, 1536); Object.assign(key.shadow.camera, { left: -14, right: 14, top: 12, bottom: -8, near: 4, far: 44 }); key.shadow.normalBias = 0.04; key.shadow.radius = 3;
+    // one lamp per place, dark until its kart lands
+    this.spots = PLATFORMS.map((p, i) => { const l = new THREE.SpotLight(i ? 0xffffff : 0xffe3a0, 0, 46, i ? 0.3 : 0.36, 0.55, 1.3); l.position.set(p.x * 0.7, 19, 12); l.target.position.set(p.x, p.h + 0.6, p.z); s.add(l, l.target); return l; });
+    // visible beams: cones that fade out along their length, swinging slowly
+    const mat = (this.beamMat = this.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { a: { value: 0 }, c: { value: new THREE.Color(0xffd27a) } },
+      vertexShader: 'varying float v; varying vec3 n; varying vec3 e; void main(){ v = uv.y; vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }',
+      fragmentShader: 'uniform float a; uniform vec3 c; varying float v; varying vec3 n; varying vec3 e; void main(){ float f = pow(abs(dot(normalize(n), normalize(e))), 1.6); gl_FragColor = vec4(c, a * v * v * f * 0.28); }' })));
+    const geo = this.keep(new THREE.ConeGeometry(2.4, 26, 28, 1, true).translate(0, -13, 0));
+    this.beams = [-10.4, -5.2, 5.2, 10.4].map((x, i) => { const b = new THREE.Mesh(geo, mat); b.position.set(x, SCREEN.y + SCREEN.h / 2 + 0.8, SCREEN.z + 0.4); b.renderOrder = 5; b.userData.i = i; s.add(b); return b; });
+  }
+
+  /**
+   * places = up to 3 of [{obj (the race's kart object), name, color, time, kart}] in finishing order.
+   * cb = {onLand(place)}: called as each kart touches down (sounds, phones).
+   */
+  show(places, cb = {}) {
+    this.cb = cb; this.t = 0; this.fired = new Set();
+    for (const a of this.acts) a.obj.root.parent?.remove(a.obj.root);
+    this.acts = places.slice(0, 3).map((p, i) => {
+      const o = p.obj, u = o.body.userData, holder = i ? this.stage.platforms[i].group : this.stage.table;
+      // from the race into the show: full model, no race effects, real shadows
+      u.detail(true); u.brake(false); o.root.visible = true;
+      for (const x of [o.flame, o.bubble, o.magnetRing, o.ice, o.shadow]) if (x) x.visible = false;
+      u.mat.emissive.set(0); o.root.traverse((m) => { if (m.isMesh && m.material === u.mat) m.castShadow = true; });
+      o.body.rotation.set(0, 0, 0); o.body.position.set(0, 0, 0); o.chassis.rotation.set(0, 0, 0); o.driver.rotation.set(0, 0, 0);
+      for (const w of Object.values(o.wheels)) { w.rotation.set(0, 0, 0); w.position.y = w.userData.y; }
+      o.root.rotation.set(0, TURN[i], 0); o.root.scale.setScalar(i ? 1.1 : 1.22); holder.add(o.root); // a little larger than life, the winner most of all
+      setBoard(this.stage.platforms[i], i, p);
+      return { obj: o, i, land: CUES.land[i], base: i ? PLATFORMS[i].h : 0.1, z: i ? -0.45 : 0, dip: 0, dipV: 0 };
+    });
+    this.trophies.forEach((t, i) => { t.visible = false; t.userData.on = i < places.length; });
+    this.stage.platforms.forEach((p) => { p.board.visible = false; });
+    setScreen(this.stage, { title: this.title, ...(places[0] || { name: '', time: '' }) });
+    this.renderer.compile(this.scene, this.camera); // prepare everything while the picture is still black
+  }
+
+  once(name, at, fn) { if (this.t >= at && !this.fired.has(name)) { this.fired.add(name); fn(); } }
+
+  // ---- particles (two fixed pools) ----
+  burst(x, y, z, n, hex, speed, up = 4) { this.color.set(hex); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = speed * (0.4 + Math.random() * 0.6); this.sparks.emit(x, y, z, Math.cos(a) * s, up * Math.random(), Math.sin(a) * s, 0.5 + Math.random() * 0.6, this.color, 7, 0.34, 1); } }
+  cannon(side) { for (let i = 0; i < 70; i++) { this.color.setHSL([0.12, 0.13, 0.02, 0.58, 0.36][i % 5], 0.9, 0.58); this.confetti.emit(side * 11.6, 1, 3, -side * (3 + Math.random() * 9), 10 + Math.random() * 9, -3 + Math.random() * 5, 4.5 + Math.random() * 2.5, this.color, 7, 0.4, 0.9); } }
   firework() {
-    const x = (Math.random() - 0.5) * 50, y = 18 + Math.random() * 14, z = -20 - Math.random() * 25;
-    this.color.setHSL(Math.random(), 1, 0.6);
-    const n = 70;
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1), sp = 9 + Math.random() * 4;
-      this.fireworks.emit(x, y, z, Math.sin(b) * Math.cos(a) * sp, Math.cos(b) * sp, Math.sin(b) * Math.sin(a) * sp, 1.1 + Math.random() * 0.5, this.color, 5, 0.7, 1.2);
-    }
+    const x = (Math.random() < 0.5 ? -1 : 1) * (13 + Math.random() * 12), y = 12 + Math.random() * 8, z = -16 - Math.random() * 10;
+    this.color.setHSL([0.12, 0.6, 0.95, 0.36][Math.floor(Math.random() * 4)], 1, 0.62);
+    for (let i = 0; i < 54; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), s = 8 + Math.random() * 3; this.sparks.emit(x, y, z, Math.sin(b) * Math.cos(a) * s, Math.cos(b) * s, Math.sin(b) * Math.sin(a) * s, 1 + Math.random() * 0.5, this.color, 5, 0.6, 1.3); }
   }
 
-  /** @param free the share of the screen left of the results card */
-  draw(renderer, dt, W, H, free = 0.5) {
-    this.t += dt;
-    const t = this.t;
-    // Camera: frames the stage in the left part of the screen (the results card is on the right),
-    // with a slow drift.
-    const cam = this.camera;
-    cam.aspect = W / H; cam.updateProjectionMatrix();
-    const halfW = 22 / Math.max(0.36, Math.min(0.6, free)) / 2; // the stage with a margin (x -12..10) fills the free part
-    const fit = halfW / (Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 2;
-    const dist = Math.max(29, fit); // wide windows: far enough back to see the whole screen
-    const sway = Math.sin(t * 0.35) * 1.5;
-    const lookX = -12 + halfW;
-    cam.position.set(lookX + sway, 7 + Math.sin(t * 0.25), dist);
-    cam.lookAt(lookX + sway * 0.4, 3.2, 0);
-    // Winner turns slowly; others bounce a little; trophy shines
-    this.turntable.rotation.y = Math.sin(t * 0.5) * 0.6;
-    this.cars.forEach((c, i) => { if (i) c.obj.body.position.y = Math.abs(Math.sin(t * 2.6 + i)) * 0.12; });
-    this.trophy.rotation.y = t * 0.8;
-    this.rimMat.color.setHSL(0.11 + Math.sin(t * 2) * 0.03, 1, 0.6 + Math.sin(t * 4) * 0.1);
-    this.sweep.forEach((sp, i) => {
-      const a = t * (0.7 + i * 0.2) + i * Math.PI;
-      sp.target.position.set(Math.sin(a) * 10, 0, Math.cos(a) * 6);
-      sp.target.updateMatrixWorld();
+  /** One kart: falls in, bounces on its springs, then idles; the winner celebrates. */
+  act(a, dt) {
+    const { obj: o, i } = a, t = this.t, since = t - a.land, r = o.root;
+    r.visible = since > -FALL;
+    if (!r.visible) return;
+    const fall = clamp01(-since / FALL);
+    let y = a.base + (1 - (1 - fall) ** 2) * 9, hop = 0;
+    this.once('land' + i, a.land, () => {
+      const p = PLATFORMS[i]; a.dipV = -2.6;
+      this.burst(p.x, p.h + 0.25, p.z, i ? 34 : 80, PLACE[i].metal, i ? 6 : 9, i ? 3 : 7);
+      this.stage.platforms[i].board.visible = true;
+      this.cb.onLand?.(i);
+      if (!i) { this.cannon(-1); this.cannon(1); }
     });
-    // Confetti and fireworks
-    if (Math.random() < dt * 70) {
-      this.color.setHSL(Math.random(), 0.9, 0.6);
-      this.confetti.emit((Math.random() - 0.5) * 24, 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 2, -2.2, (Math.random() - 0.5) * 2, 7, this.color, 0.3, 0.32, 0.4);
+    if (since > 0) {
+      const s = Math.min(dt, 0.033); a.dipV += (-a.dip * 210 - a.dipV * 9) * s; a.dip = Math.max(-0.16, a.dip + a.dipV * s);
+      const buzz = Math.sin(t * 61 + i) * 0.004;                                  // engine ticking over
+      if (!i && since > 1.4) { const k = (since - 1.4) % 2.6; if (k < 0.5) hop = Math.sin((k / 0.5) * Math.PI) * 0.42; if (k >= 0.5 && !a.down) { a.down = true; a.dipV = -1.5; } if (k < 0.5) a.down = false; } // jumps for joy
+      o.chassis.position.y = a.dip + buzz; o.chassis.rotation.z = Math.sin(t * 1.7 + i * 2) * (i ? 0.008 : 0.025); o.chassis.rotation.x = hop * -0.12;
+      o.driver.position.y = i ? Math.max(0, Math.sin(t * 2.4 + i)) * 0.015 : Math.abs(Math.sin(t * 6.2)) * 0.07; o.driver.rotation.y = Math.sin(t * (i ? 0.9 : 2.2) + i) * 0.22;
+      const steer = Math.sin(t * 1.3 + i * 1.7) * 0.32;
+      for (const n in o.wheels) { const w = o.wheels[n]; if (n[0] === 'f') w.rotation.y = steer; else if (!i) w.rotation.x += dt * (hop > 0 ? 22 : 2.5); w.position.y = w.userData.y; }
     }
-    this.nextFirework -= dt;
-    if (this.nextFirework <= 0) { this.firework(); this.nextFirework = 0.6 + Math.random() * 1.1; }
-    this.confetti.update(dt); this.fireworks.update(dt);
-    this.confetti.setViewportHeight(H * renderer.getPixelRatio());
-    this.fireworks.setViewportHeight(H * renderer.getPixelRatio());
+    r.position.set(0, y + hop, a.z);
+  }
+
+  /** @param free the share of the screen's width left of the results card (1 = no card yet) */
+  draw(renderer, dt, W, H, free = 0.5) {
+    dt = Math.min(dt, 0.05);
+    this.t += dt;
+    const t = this.t, st = this.stage, n = this.acts.length;
+    sceneClock.value += dt; // flags
+    // platforms rise out of the floor
+    st.platforms.forEach((p, i) => { p.group.position.y = -(PLATFORMS[i].h + 0.2) * (1 - overshoot((t - CUES.rise[i]) / 0.9)); p.group.visible = t > CUES.rise[i]; p.edge.material.color.set(PLACE[i].metal).multiplyScalar(0.75 + 0.35 * Math.sin(t * 2.2 - i * 0.9)); });
+    for (const a of this.acts) this.act(a, dt);
+    st.table.rotation.y = Math.sin((t - CUES.land[0]) * 0.45) * 0.75 * easeInOut((t - CUES.land[0] - 0.8) / 2);
+    // lamps come on with each landing
+    this.spots.forEach((l, i) => { l.intensity = i < n ? easeOut((t - CUES.land[i] + 0.1) / 0.35) * (i ? 420 : 900 + Math.sin(t * 3) * 90) : 0; });
+    this.key.intensity = 0.45 + 1.05 * easeInOut((t - 0.3) / 1.6);
+    // trophies: 2nd and 3rd pop up beside their karts, the gold one comes down in a shower of sparkles
+    this.trophies.forEach((tr, i) => {
+      const s = t - (i ? CUES.land[i] + 0.35 : CUES.trophy);
+      tr.visible = tr.userData.on && s > 0; if (!tr.visible) return;
+      if (i) { tr.scale.setScalar(0.82 * Math.max(0.01, overshoot(s / 0.5))); tr.rotation.y = t * 0.5; return; }
+      tr.position.y = PLATFORMS[0].h + 2.55 + (1 - easeOut(s / 1.5)) * 7; tr.rotation.y = t * 0.7 + (1 - easeOut(s / 1.5)) * 9;
+      this.glitter = (this.glitter || 0) + dt * (s < 1.6 ? 90 : 16);
+      while (this.glitter > 1) { this.glitter -= 1; const a = Math.random() * 6.283, q = 0.5 + Math.random() * 0.8; this.color.setHSL(0.12 + Math.random() * 0.03, 1, 0.68); this.sparks.emit(Math.cos(a) * q, tr.position.y + Math.random() * 3, PLATFORMS[0].z + TROPHY_AT[0][2] + Math.sin(a) * q, 0, -0.4 + Math.random() * 0.6, 0, 0.7 + Math.random() * 0.6, this.color, 0.4, 0.2 + Math.random() * 0.2); }
+    });
+    { const k = easeOut((t - CUES.column) / 0.5); this.column.visible = this.trophies[0].userData.on && k > 0; this.column.scale.y = Math.max(0.01, k); this.column.position.y = PLATFORMS[0].h + 1.25 * k; }
+    // WINNER screen flickers on, then breathes
+    const on = t - CUES.screen, lit = on < 0 ? 0 : on < 0.5 ? (Math.sin(on * 70) > 0 ? 0.9 : 0.25) : 1;
+    st.screenMat.color.setScalar(lit); st.frameMat.color.set(PLACE[0].metal).multiplyScalar(lit * (0.85 + 0.25 * Math.sin(t * 3)));
+    this.beamMat.uniforms.a.value = 0.35 * easeInOut((t - 0.6) / 1.5) + 0.65 * easeInOut((t - CUES.land[0]) / 0.6);
+    this.beams.forEach((b, i) => { const s = i < 2 ? -1 : 1; b.rotation.set(-0.62 + Math.sin(t * 0.6 + i) * 0.12, 0, s * (0.05 + Math.sin(t * 0.5 + i * 1.7) * 0.22)); });
+    // audience jumps when someone lands
+    const cheer = 0.05 + this.acts.reduce((m, a) => Math.max(m, t > a.land ? Math.exp(-(t - a.land) * 0.55) * (a.i ? 0.35 : 1) : 0), 0) * 0.5;
+    if ((this.crowdT = (this.crowdT || 0) + dt) > 0.04) { this.crowdT = 0; const e = st.crowd.instanceMatrix.array; for (let i = 0; i < st.spots.length; i++) e[i * 16 + 13] = st.spots[i][1] + Math.max(0, Math.sin(t * (6 + (i % 7) * 0.4) + i)) * cheer; st.crowd.instanceMatrix.needsUpdate = true; }
+    // celebration that keeps going, within the fixed pools
+    if (t > CUES.land[0]) {
+      if (Math.random() < dt * 26) { this.color.setHSL([0.12, 0.02, 0.58, 0.36][Math.floor(Math.random() * 4)], 0.9, 0.6); this.confetti.emit((Math.random() - 0.5) * 24, 17, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 2, -2, (Math.random() - 0.5) * 2, 7, this.color, 0.3, 0.38, 0.4); }
+      if ((this.nextFire = (this.nextFire ?? 0.3) - dt) <= 0) { this.firework(); this.nextFire = 1 + Math.random() * 1.4; }
+    }
+    this.confetti.update(dt); this.sparks.update(dt);
+    this.frame(W, H, free, t);
+    for (const p of [this.confetti, this.sparks]) p.setViewportHeight(H * renderer.getPixelRatio());
+    if (this.quality.shadows) renderer.shadowMap.needsUpdate = true;
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, W, H);
-    renderer.render(this.scene, cam);
+    renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Camera: opens low and close, moves out as places are revealed, and always ends with the whole stage
+   * and the WINNER screen inside the part of the picture that the results card leaves free.
+   */
+  frame(W, H, free, t) {
+    const cam = this.camera; cam.aspect = W / H;
+    this.free = this.free === undefined || t < 0.1 ? free : this.free + (free - this.free) * 0.06;
+    const shot = this.fit(W, H, Math.max(0.3, this.free));
+    const open = easeInOut((t - 0.2) / 3.2), sway = Math.sin(t * 0.3) * 1.1 * open;
+    cam.setViewOffset(W, H, (W * (1 - this.free)) / 2, 0, W, H);                // slides the picture into the free part
+    cam.position.set(sway - (1 - open) * 9, 3.6 + (CAM_Y - 3.6) * open, shot.dist * (0.72 + 0.28 * open));
+    cam.lookAt(sway * 0.25, 3 + (shot.y - 3) * open, 0);
+    cam.updateProjectionMatrix();
+  }
+
+  /** Distance and height to aim at so that the frame box (stage, trophies, screen) just fits. */
+  fit(W, H, free) {
+    const key = `${W}x${H}x${free.toFixed(3)}`;
+    if (this.shot?.key === key) return this.shot;
+    const c = (this.probe ||= new THREE.PerspectiveCamera(this.camera.fov, 1, 0.5, 200)), v = new THREE.Vector3();
+    c.aspect = W / H; c.updateProjectionMatrix();
+    let y = 7, lo = 18, hi = 95;
+    for (let pass = 0; pass < 14; pass++) {
+      const dist = (lo + hi) / 2; let x = 0, up = -9, dn = 9;
+      for (let n = 0; n < 4; n++) { // centre it vertically
+        c.position.set(0, CAM_Y, dist); c.lookAt(0, y, 0); c.updateMatrixWorld(); x = 0; up = -9; dn = 9;
+        for (const p of FRAME) { v.set(...p).project(c); x = Math.max(x, Math.abs(v.x)); up = Math.max(up, v.y); dn = Math.min(dn, v.y); }
+        y += ((up + dn) / 2) * dist * Math.tan((c.fov * Math.PI) / 360);
+      }
+      if (x < free * 0.97 && up - dn < 1.9) hi = dist; else lo = dist;
+    }
+    return (this.shot = { key, dist: hi, y });
   }
 
   dispose() {
-    for (const c of this.cars) c.obj.root.parent?.remove(c.obj.root);
-    this.confetti.dispose(); this.fireworks.dispose();
-    for (const b of this.boards) { b.material.map?.dispose(); b.material.dispose(); }
-    this.screenMat.map?.dispose();
+    for (const a of this.acts) a.obj.root.parent?.remove(a.obj.root);
+    this.confetti.dispose(); this.sparks.dispose();
+    for (const p of this.stage.platforms) p.board.material.map?.dispose();
+    this.stage.screenMat.map?.dispose(); this.stage.crowd.dispose(); this.key.shadow.map?.dispose();
+    this.scene.environment = null;
     for (const d of this.disposables) d.dispose?.();
   }
 }
