@@ -120,3 +120,12 @@ If a WebSocket can't be opened, the client calls `/api/health`, which pings the 
 * `RaceLogic.watchStuck` / `recover` put a player's car back on the road; `RECOVERY` in `tuning.js` has the numbers. The phone sends the request as a button bit (`BTN.RESET`), the TV decides.
 * The phone remembers that its owner has seen the tutorial and says so when it connects (`tut=0/1`).
 * Lobby garage (`src/tv/garage.js`): looks only. It borrows the race's renderer (one WebGL context), stops while a race runs, draws 30 frames/s when nothing happens, and the page falls back to pictures of the karts when 3D is unavailable.
+
+## Direct connection (WebRTC)
+
+`src/shared/direct.js` (rules), `src/controller/direct.js` (phone), `src/tv/direct.js` (TV). After joining, a phone sends the TV one offer through the room and gets one answer (`['rtc', …]`). Then steering and buttons go phone → TV over an unordered, unreliable data channel (every 20 ms after a change, 10 a second when idle; each packet repeats the button changes of the last second), and the TV's updates go back 20 times a second. Joining, events, results and everything else stay on the WebSocket.
+
+* **Backup:** 600 ms without a packet and the phone uses the room again at once, repeating unconfirmed presses. It then tries a new direct connection after 3, 8, 20 and 60 s. Message numbers are shared by both routes, so late messages are ignored.
+* **No TURN relay** (it costs money). Only Cloudflare's free STUN server is used, to learn each side's own address. Phones and TV on networks that block direct connections simply stay on the room.
+* **Trust:** the TV checks direct input like the room does (`cleanInput`); a player's place is fixed by the connection, not by the message.
+* **Setting:** "Direct connection" on the admin page (on by default). The room's details there show how many phones are direct.

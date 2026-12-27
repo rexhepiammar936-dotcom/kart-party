@@ -4,6 +4,7 @@ import '@fontsource-variable/saira/standard-italic.css';
 import { ROOM_CODE_RE, RESERVED_CODES, PLAYER_COLORS, BTN, DEFAULT_NET, NET_CONST , KARTS, cleanKart } from '../shared/config.js';
 import { kartPic, kartInfo } from '../shared/kart-pic.js';
 import { InputSender } from '../shared/input-sender.js';
+import { DirectLink } from './direct.js';
 import { wsUrl, checkDailyLimit, backoffMs, limitMessage, store, uuid } from '../shared/net-util.js';
 import { Tilt, angleToSteer, screenAngle, deviceUp } from './tilt.js';
 import { ITEM_DEFS, ROLL_IDS } from '../game/items.js';
@@ -159,6 +160,20 @@ let joined = false;
 let net = { ...DEFAULT_NET };
 const sender = new InputSender({ net, send: (s) => { if (ws && ws.readyState === 1) ws.send(s); } });
 
+// Straight to the TV when the network allows it; the room stays connected for everything else and as the backup.
+let newest = 0; // number of the newest direct update: packets can overtake each other
+const link = new DirectLink({
+  signal: (d) => { if (ws?.readyState === 1) ws.send(JSON.stringify(['rtc', d])); },
+  onMessage: (m) => { if (m[0] === 'b' && m[2] > newest) { newest = m[2]; onMessage(m); } },
+  onChange: (up) => {
+    newest = 0; sender.rttSmoothed = 0;
+    sender.setDirect(up ? (s) => link.send(s) : null);
+    clearTimeout(viaT);
+    viaT = setTimeout(() => { if (ws?.readyState === 1) ws.send(JSON.stringify(['via', link.up ? 1 : 0, Math.round(sender.rttSmoothed)])); }, 1500);
+  },
+});
+let viaT = 0;
+
 function setConn(ok, text) {
   $('connBox').classList.toggle('ok', ok);
   $('connText').textContent = text;
@@ -180,6 +195,7 @@ function connect() {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m[0] === 'err') { fatal = handleError(m[1]); return; }
+    if (m[0] === 'b' && link.up) return; // the direct updates are newer
     onMessage(m);
   };
   sock.onclose = async () => {
@@ -202,6 +218,7 @@ function handleError(err) {
     kicked: 'You were removed from this room by the admin. Press Join to play again.',
   };
   if (texts[err]) {
+    link.stop();
     raceState = '';
     showMessage(texts[err], { codeForm: err !== 'room_full' && err !== 'room_locked', retry: err === 'room_full' || err === 'room_locked' });
     return true;
@@ -219,6 +236,8 @@ function onMessage(m) {
       setEqual(w.equal);
       sender.setNet(net);
       sender.resetConnection();
+      link.tries = 0;
+      if (w.tv) link.start(); else link.stop();
       profile.name = w.name; profile.color = w.color; if (w.kart) profile.kart = w.kart;
       applyIdentity();
       setConn(true, 'Connected');
@@ -229,7 +248,8 @@ function onMessage(m) {
     }
     case 'equal': setEqual(m[1]); break;
     case 'net': net = m[1]; sender.setNet(net); break; // changed on the admin page
-    case 'tv': $('tvBanner').hidden = !!m[1]; break;
+    case 'tv': $('tvBanner').hidden = !!m[1]; if (m[1] && !link.up) { link.tries = 0; link.start(); } break;
+    case 'rtc': link.answer(m[1]); break;
     case 'cols': setTaken(m[1].map((x, i) => (x && i !== mySlot ? x : null)).filter(Boolean)); break;
     case 'prof': profile.name = m[1]; profile.color = m[2]; if (m[3]) profile.kart = m[3]; applyIdentity(); break;
     case 'b': {
@@ -241,7 +261,7 @@ function onMessage(m) {
       setRaceInfo(b.st, me);
       $('resetBtn').classList.toggle('urge', !!me?.[12]);
       onBroadcastItems(b.st, me);
-      if (sender.rttSmoothed) setConn(true, `${Math.round(sender.rttSmoothed)} ms`);
+      if (sender.rttSmoothed) setConn(true, `${Math.max(1, Math.round(sender.rttSmoothed))} ms${link.up ? ' direct' : ''}`);
       break;
     }
     case 'e': {
@@ -674,7 +694,7 @@ function loop() {
     tickEnd();
   }
 }
-setInterval(() => { loop(); if (joined && ws?.readyState === 1) sender.tick(); }, 20);
+setInterval(() => { loop(); link.check(); if (joined && ws?.readyState === 1) sender.tick(); }, 20);
 
 // ---------- misc platform helpers ----------
 function vibrate(p) {
@@ -760,7 +780,7 @@ $('gearBtn').addEventListener('click', () => {
 // Leave the room: the room frees our place at once; we don't reconnect. Join puts us back in.
 $('leaveBtn').addEventListener('click', () => {
   if (!confirm('Leave this room? You can join again with the code on the TV.')) return;
-  leftRoom = true; raceState = '';
+  leftRoom = true; raceState = ''; link.stop();
   try { ws?.send(JSON.stringify(['bye'])); } catch {}
   setTimeout(() => { try { ws?.close(1000, 'left'); } catch {} }, 150);
   $('scrSettings').hidden = true;

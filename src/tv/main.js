@@ -174,7 +174,7 @@ addEventListener('keydown', (e) => {
 // ---- race start ----
 let models = null;
 let game = null;
-const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto', grace: 20, equal: 'off' }, store.get('kp_tv_opts', {}));
+const opts = Object.assign({ mode: 'single', track: 'meadow', laps: 3, difficulty: 'normal', split: 'side', items: 'on', catchUp: 'off', ghost: 'on', weather: 'day', quality: 'auto', grace: 20, equal: 'off', direct: 'on' }, store.get('kp_tv_opts', {}));
 $('optMode').value = opts.mode;
 opts.races = cleanRaces(opts.races) || [...DEFAULT_RACES];
 const cupName = () => (opts.mode === 'custom' ? 'Custom Cup' : CUPS[opts.mode]?.name);
@@ -237,9 +237,10 @@ settingsSummary();
 // ---- settings shared with the room / admin page ----
 const OPT_IDS = { mode: 'optMode', track: 'optTrack', laps: 'optLaps', difficulty: 'optDiff', items: 'optItems', weather: 'optWeather', ghost: 'optGhost', catchUp: 'optCatch', equal: 'optEqual', split: 'optSplit', sound: 'optSound', quality: 'optQuality' };
 const currentOpts = () => ({ mode: opts.mode, track: opts.track, laps: opts.laps, difficulty: opts.difficulty, items: opts.items, weather: opts.weather,
-  ghost: opts.ghost, catchUp: opts.catchUp, equal: opts.equal, split: opts.split, quality: opts.quality, grace: opts.grace, sound: sfx.muted ? 'off' : 'on', races: opts.races });
+  ghost: opts.ghost, catchUp: opts.catchUp, equal: opts.equal, split: opts.split, quality: opts.quality, grace: opts.grace, direct: opts.direct, sound: sfx.muted ? 'off' : 'on', races: opts.races });
 let lastSent = '';
 function reportOpts(force) {
+  if (room.direct.on !== (opts.direct !== 'off')) room.direct.enable(opts.direct !== 'off');
   const o = currentOpts(), s = JSON.stringify(o);
   if (s !== lastSent || force) { lastSent = s; room.sendOpts(o); }
 }

@@ -33,6 +33,7 @@ export const NET_CONST = {
   heartbeatMs: 2000,    // phone sends "ping" if it has sent nothing for this long
   staleMs: 7000,        // the room closes a phone socket that has been silent this long
   steerSmoothMs: 100,   // TV interpolates towards the newest steering value over this time
+  directSmoothMs: 35,   // the same over a direct connection, where values come every 20 ms
   bucketBurst: 10,      // token bucket size on the phone
   bucketDebt: 5,        // buttons may push the bucket this far negative (they are never delayed)
 };

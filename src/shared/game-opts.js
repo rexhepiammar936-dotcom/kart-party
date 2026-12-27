@@ -10,6 +10,7 @@ export const GAME_OPTS = {
   items: { label: 'Items', values: { on: 'On', off: 'Off' } },
   weather: { label: 'Weather', values: { day: 'Day', sunset: 'Sunset', night: 'Night', rain: 'Rain', random: 'Random' } },
   ghost: { label: 'Ghost', values: { on: 'On', off: 'Off' } },
+  direct: { label: 'Direct connection', values: { on: 'On', off: 'Off' } }, // admin page only: phones talk straight to the TV when they can
   grace: { label: 'Time left after the winner', values: { 10: '10 s', 20: '20 s', 30: '30 s', 60: '60 s' }, number: true }, // admin page only
   catchUp: { label: 'Catch-up', values: { off: 'Off', on: 'On' } },
   equal: { label: 'Equal karts', values: { off: 'Off', on: 'On' } }, // on: every kart drives the same, without special abilities

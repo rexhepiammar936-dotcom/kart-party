@@ -391,3 +391,8 @@ rooms with chosen starting settings; no sideways scrolling at 390 px.
 
 - Tested (unit tests and simulation): every ability; clean race times per kart; 384 simulated races with items (see `docs/KARTS.md`). Tested in headless Chrome: picking a kart on the phone shows its bars and ability, and the TV races with it.
 - Needs manual test by you: how each kart feels with real players. The balance was measured with computer drivers.
+
+## Direct connection (WebRTC)
+
+- Tested (unit tests): lost packets, short presses, switch-over, checking of input. Tested (headless Chrome, TV and phones on one computer): connects; a phone without WebRTC plays through the room; link silent or closed in mid-race and back; no input through the room in a running race; off switch; phone and TV reload.
+- Needs manual test by you: real phones on your Wi-Fi (iPhone and Android), and a phone on mobile data. The phone shows "direct" next to its delay when it works.

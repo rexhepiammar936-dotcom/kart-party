@@ -67,7 +67,15 @@ function render() {
   renderButtons(); renderPlayers();
   form.update(options());
   net.update(v.net);
-  put($('rTech'), `Open since ${new Date(v.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${v.msgsPerSec.toFixed(1)} messages per second${v.latencyMs != null ? `, phone delay ${v.latencyMs} ms` : ''}`);
+  put($('rTech'), `Open since ${new Date(v.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${v.msgsPerSec.toFixed(1)} messages per second${links()}`);
+}
+
+/** How the phones reach the TV: straight, or through the room. */
+function links() {
+  const on = v.players.filter((p) => p.connected), d = on.filter((p) => p.direct), ms = d.map((p) => p.ms).filter(Boolean);
+  if (!on.length) return '';
+  const delay = d.length === on.length ? (ms.length ? Math.round(ms.reduce((a, b) => a + b) / ms.length) : null) : v.latencyMs;
+  return `, ${d.length === on.length ? 'all phones connected directly' : d.length ? `${d.length} of ${on.length} phones connected directly` : 'phones connected through the internet'}${delay != null ? `, delay ${delay} ms` : ''}`;
 }
 
 const options = () => ({ ...v.gameOpts, ...pending });

@@ -143,3 +143,7 @@ The `ping` heartbeat is a normal text message that the room answers with `pong` 
 ## Changing the rates
 
 Admin page → **Network settings**. The page shows the worst-case rate and hours per day before you save. New rooms use the new values; running rooms keep theirs. Safe ranges: steering 2–10 Hz, threshold 1–8 steps, TV 1–5 Hz.
+
+## With direct connections
+
+A phone with a direct connection sends the room only heartbeats (free) while racing. If every phone is direct, the TV sends the room about 1 update a second, so a race uses about 1 to 2 msg/s, not up to 43. The figures above remain the worst case, when no phone can connect directly.

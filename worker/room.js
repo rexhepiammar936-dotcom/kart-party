@@ -4,6 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { MAX_PLAYERS, NET_CONST, PLAYER_COLORS, BTN, clampNet, cleanKart } from '../src/shared/config.js';
 import { checkResults, checkCup } from '../src/shared/results.js';
 import { checkGhost } from '../src/shared/ghost.js';
+import { cleanSignal } from '../src/shared/direct.js';
 import { cleanGameOpts } from '../src/shared/game-opts.js';
 import { TV_COMMANDS, cleanRaceInfo } from '../src/shared/admin-commands.js';
 
@@ -248,6 +249,12 @@ export class Room extends DurableObject {
         this.sendTv(['i', att.slot, m[1] | 0, Math.max(-half, Math.min(half, m[2] | 0)), buttons]);
         const rtt = Number(m[4]);
         if (rtt > 0 && rtt < 10000) { this.counts.rttSum += rtt; this.counts.rttN++; }
+      } else if (m[0] === 'rtc') { // offer of a direct connection, for the TV
+        const d = cleanSignal(m[1]);
+        if (d) this.sendTv(['rtc', att.slot, d]);
+      } else if (m[0] === 'via') { // how this phone reaches the TV now, for the admin page
+        p.direct = !!m[1]; p.ms = Math.max(0, Math.min(9999, m[2] | 0));
+        this.pushAdmin();
       } else if (m[0] === 'tut') {
         if (p.fresh) { p.fresh = false; await this.save(); } // saw the tutorial
       } else if (m[0] === 'bye') {
@@ -279,6 +286,9 @@ export class Room extends DurableObject {
           const out = JSON.stringify(['e', m[2]]);
           if (m[1] === -1) this.sendPhones(out);
           else for (const w of this.ctx.getWebSockets('s' + m[1])) try { w.send(out); } catch {}
+        } else if (m[0] === 'rtc') { // the TV's answer, for one phone
+          const d = cleanSignal(m[2]);
+          if (d) for (const w of this.ctx.getWebSockets('s' + (m[1] | 0))) try { w.send(JSON.stringify(['rtc', d])); } catch {}
         } else if (m[0] === 's') {
           this.room.raceInfo = cleanRaceInfo(m[2]) || (m[1] === 'racing' ? null : this.room.raceInfo);
           await this.setState(String(m[1]));
@@ -454,7 +464,7 @@ export class Room extends DurableObject {
       code: r.code, state: r.state, tvConnected: !!this.tv(), locked: !!r.locked, createdAt: r.createdAt,
       net: clampNet(r.settings), gameOpts: r.gameOpts || null, race: r.raceInfo || null, live,
       resultsAge: r.state === 'results' && r.raceEnd ? now - r.raceEnd : null,
-      players: r.players.map((p, i) => p && { slot: i, name: p.name, color: p.color, kart: cleanKart(p.kart), connected: p.connected }).filter(Boolean),
+      players: r.players.map((p, i) => p && { slot: i, name: p.name, color: p.color, kart: cleanKart(p.kart), connected: p.connected, direct: !!(p.connected && p.direct), ms: p.ms || 0 }).filter(Boolean),
       connected: this.connectedCount(), msgsPerSec: c.msgs / Math.max(1, (now - this.lastFlush) / 1000),
       latencyMs: c.rttN ? Math.round(c.rttSum / c.rttN) : this.latency,
     };
