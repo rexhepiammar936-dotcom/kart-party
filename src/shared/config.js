@@ -63,7 +63,7 @@ export function worstCaseRate(net) {
 
 export const PLAYER_COLORS = ['#e6402e', '#2e7de6', '#f2c12e', '#36b24a', '#a24be0', '#f07e1f', '#1fc4c4', '#e84aa6'];
 
-export const BTN = { ACCEL: 1, BRAKE: 2, DRIFT: 4, ITEM: 8, PAUSE: 16 };
+export const BTN = { ACCEL: 1, BRAKE: 2, DRIFT: 4, ITEM: 8, PAUSE: 16, RESET: 32 }; // RESET = "put my car back on the road" (hold the phone's Reset car button)
 
 export function clampNet(input) {
   const out = {};

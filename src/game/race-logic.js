@@ -4,7 +4,7 @@ import { Kart, collideKarts } from './kart.js';
 import { CpuDriver } from './ai.js';
 import { ItemSystem } from './items.js';
 import { CAR_TYPES } from '../shared/config.js';
-import { AI, RACE, TRACK } from './tuning.js';
+import { AI, RACE, RECOVERY, TRACK } from './tuning.js';
 
 import { GHOST_DT } from './tuning.js';
 export { GHOST_DT };
@@ -34,6 +34,7 @@ export class RaceLogic {
       k.cpuControl = !k.human;                      // true while the CPU drives (always for CPU karts)
       k.dist = 0; k.maxCp = 0; k.lap = 0; k.finished = false; k.finishTime = null;
       k.stuckT = 0; k.wrongT = 0; k.offT = 0; k.wrongWay = false; k.lapTimes = []; k.lapStart = 0;
+      k.tryT = 0; k.idleT = 0; k.anchorX = null; k.anchorZ = 0; k.recoverT = 0; k.resetCd = 0; // see watchStuck()
       k.rec = []; k.recDirty = false; k.bestGhost = null; // ghost recording (see GHOST_DT)
       if (k.human && opts.cars?.[slot]) k.car = CAR_TYPES[opts.cars[slot]] || CAR_TYPES.balanced;
       k.weatherGrip = opts.grip || 1; // rain
@@ -101,6 +102,8 @@ export class RaceLogic {
         Object.assign(k.input, inputFor(i));
       }
       if (k.cpuControl && this.items) this.items.cpuThink(k, dt);
+      if (k.recoverT > 0) { k.recoverT = Math.max(0, k.recoverT - dt); k.input.accel = k.input.brake = k.input.drift = k.input.item = false; k.input.steer = 0; } // just put back on the road
+      if (k.resetCd > 0) k.resetCd -= dt;
       if (!racing) { k.input.accel = false; k.input.brake = false; k.input.drift = false; k.input.item = false; }
     });
     if (racing) {
@@ -123,12 +126,17 @@ export class RaceLogic {
       const humans = this.karts.filter((k) => k.human);
       const allHumansDone = humans.length > 0 && humans.every((k) => k.finished);
       const allDone = this.racers.every((k) => k.finished);
-      const grace = this.firstFinish != null && this.time - this.firstFinish > RACE.finishGrace;
-      if (allHumansDone || allDone || grace) {
+      if (allHumansDone || allDone || this.endsIn === 0) {
         this.state = 'finished';
         this.events.push({ type: 'raceOver' });
       }
     }
+  }
+
+  /** Seconds until the race closes: null until the first car has finished, then RACE.finishGrace down to 0. */
+  get endsIn() {
+    if (this.firstFinish == null || this.state !== 'racing') return null;
+    return Math.max(0, RACE.finishGrace - (this.time - this.firstFinish));
   }
 
   progress(k, dt, racing) {
@@ -177,14 +185,64 @@ export class RaceLogic {
 
     // Automatic recovery for the CPU (and for a CPU driving a human's kart).
     if (k.cpuControl && (k.stuckT > AI.stuckTime || k.wrongT > AI.wrongWayTime || k.offT > AI.offTrackTime)) {
-      this.respawn(k);
+      if (k.human) this.recover(k); else this.respawn(k);
     }
+    if (k.human && !k.cpuControl) this.watchStuck(k, dt);
+  }
+
+  /**
+   * A player's car is stuck when they hold GAS but it stays within a few metres of the same spot.
+   * Standing still, braking, reversing, drifting round, or being hit by an item never counts.
+   * k.stuckIn = seconds until the automatic reset while the warning shows, else null.
+   */
+  watchStuck(k, dt) {
+    if (k.anchorX == null || Math.hypot(k.x - k.anchorX, k.z - k.anchorZ) > RECOVERY.moveDist) {
+      k.anchorX = k.x; k.anchorZ = k.z; k.tryT = 0;
+    }
+    const helpless = k.spinT > 0 || k.frozenT > 0 || k.recoverT > 0;
+    if (k.input.accel && !k.input.brake && !helpless) { k.tryT += dt; k.idleT = 0; }
+    else if (!helpless && (k.idleT += dt) > RECOVERY.letGoTime) k.tryT = 0;
+    k.stuckIn = k.tryT >= RECOVERY.warnTime ? Math.max(0, RECOVERY.autoTime - k.tryT) : null;
+    if (k.tryT >= RECOVERY.autoTime) this.recover(k, true);
+  }
+
+  /** The player asked for a reset. Returns true if the car was put back. */
+  requestReset(slot) {
+    const k = this.karts[slot];
+    if (this.state !== 'racing' || !k?.human || k.cpuControl || k.finished || k.resetCd > 0 || k.spinT > 0 || k.frozenT > 0) return false;
+    this.recover(k);
+    return true;
+  }
+
+  /**
+   * Put a player's car back on the road where it was: a little behind, facing the right way, standing
+   * still for a moment, with no boost or drift charge. Laps, items and coins stay. It never gains distance.
+   */
+  recover(k, auto = false) {
+    const spot = this.freeSpot(k, k.dist - RECOVERY.setBack);
+    k.place(this.track, this.track.wrapS(spot.dist), spot.lat);
+    k.dist = spot.dist; k.prevS = k.s;
+    k.stuckT = k.wrongT = k.offT = k.tryT = k.idleT = 0; k.wrongWay = false; k.anchorX = null; k.stuckIn = null;
+    k.recoverT = RECOVERY.hold; k.resetCd = RECOVERY.cooldown;
+    k.recDirty = true; // no ghost from a lap with a reset in it
+    this.events.push({ type: 'respawn', slot: k.slot, auto });
+  }
+
+  /** The nearest free place on the road at or behind `dist`: clear of other cars, traps and barriers. */
+  freeSpot(k, dist) {
+    const free = (p) => this.racers.every((o) => o === k || Math.hypot(o.x - p.x, o.z - p.z) > RECOVERY.clearance)
+      && !(this.items?.objects || []).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 3 + (o.r || 0));
+    for (let back = 0; back <= 60; back += 4) for (const lat of [0, -4, 4]) {
+      if (free(this.track.pointAt(this.track.wrapS(dist - back), lat))) return { dist: dist - back, lat };
+    }
+    return { dist, lat: 0 };
   }
 
   respawn(k) {
     const cpDist = Math.max(k.dist >= 0 ? 0 : k.dist, k.maxCp * this.cpLen);
-    k.place(this.track, this.track.wrapS(cpDist), 0);
-    k.dist = cpDist; k.prevS = k.s;
+    const spot = this.freeSpot(k, cpDist); // never on top of another car
+    k.place(this.track, this.track.wrapS(spot.dist), spot.lat);
+    k.dist = spot.dist; k.prevS = k.s;
     k.stuckT = 0; k.wrongT = 0; k.offT = 0;
     this.events.push({ type: 'respawn', slot: k.slot });
   }

@@ -82,8 +82,21 @@ export const RACE = {
   catchUpFull: 250,       // ...full help this far behind (on top of the gap)
   catchUpMax: 0.08,       // ...which is +8 % top speed
   finishGrace: 20,        // the race ends this long after the first kart finishes (or when all humans are done)
+  endWarn: 5,             // the last seconds of that countdown turn red and tick
   podiumHold: 20,         // seconds the podium and results stay up before anyone can move on (no skipping)
   checkpoints: 8,
+};
+
+// Getting a player's car going again (the phone's Reset car button, or by itself when it is really stuck).
+export const RECOVERY = {
+  moveDist: 5,            // "no progress": still within this many metres of the same spot...
+  warnTime: 2.5,          // ...after this many seconds with GAS held: the countdown to a reset shows
+  autoTime: 5.5,          // ...and then the car is put back on the road
+  letGoTime: 1.5,         // letting go of GAS for this long calls it off
+  setBack: 4,             // metres behind where you were, so a reset never gains ground
+  hold: 1.2,              // seconds before the car can drive again
+  cooldown: 6,            // seconds between two resets by hand
+  clearance: 6.5,         // free space to other cars, metres
 };
 
 // Power-ups (src/game/items.js). Durations in seconds, distances in metres.
