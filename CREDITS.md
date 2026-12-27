@@ -23,7 +23,7 @@ No Nintendo names, characters, tracks, sounds or logos are used.
 | Asset | Source | License | Where |
 |---|---|---|---|
 | Racing Kit 2.0 by Kenney (112 GLB models: road pieces, barriers, race cars, props); now only the light posts are used; plants, rocks, crowds, flags and arches are made in code | https://kenney.nl/assets/racing-kit | CC0 1.0 (public domain), see `public/models/racing-kit/License.txt` | `public/models/racing-kit/` |
-| From the pack "Formula Race Cars and Grand Prix Circuit" by 3D Assets (assets marked "made with AI tools" on their pages): **1990s high-nose racer** (the players' car, body recoloured per player in code); **track pieces** straight-10m, straight-20m, start-finish-straight, corner-90, corner-45, hairpin-180 (corners mirrored for right turns, a few 10 m straights stretched to make circuits close); **props** grandstand-straight, pit-garage-bay, start-light-gantry, tyre-wall-straight, marshal-hut, media-tower, hospitality-tent, distance-board, timing-screen, broadcast-camera-crane, paddock-motorhome, podium, energy-barrier | https://3dassets.dev/packs/grand-prix-circuit-and-open-wheel (car: https://3dassets.dev/assets/grand-prix-circuit-and-open-wheel-high-nose-racer-bbddbadd) | CC0 1.0 Universal (stated on the pack and asset pages, checked 2026-12-10) | `public/models/gp/` |
+| From the pack "Formula Race Cars and Grand Prix Circuit" by 3D Assets (assets marked "made with AI tools" on their pages): **track pieces** straight-10m, straight-20m, start-finish-straight, corner-90, corner-45, hairpin-180 (corners mirrored for right turns, a few 10 m straights stretched to make circuits close); **props** grandstand-straight, pit-garage-bay, start-light-gantry, tyre-wall-straight, marshal-hut, media-tower, hospitality-tent, distance-board, timing-screen, broadcast-camera-crane, paddock-motorhome, podium, energy-barrier | https://3dassets.dev/packs/grand-prix-circuit-and-open-wheel (car: https://3dassets.dev/assets/grand-prix-circuit-and-open-wheel-high-nose-racer-bbddbadd) | CC0 1.0 Universal (stated on the pack and asset pages, checked 2026-12-10) | `public/models/gp/` |
 
 The phone controller and the TV lobby use only CSS and SVG written for this project.
 
@@ -37,14 +37,9 @@ All made in code for this game, nothing downloaded:
 * The sound effects are synthesised with the Web Audio API.
 * The item icons on the HUD and the phone are the device's own emoji font.
 
-## Car types
+## Karts, drivers, podium and trophies
 
-Two more racers from the same 3dassets.dev "Formula Race Cars and Grand Prix Circuit" pack (CC0), taken from the pack scene you uploaded (`model_1.glb`):
-
-* `public/models/gp/ground-effect-racer.glb`: the **Speed** car.
-* `public/models/gp/wedge-airbox-racer.glb`: the **Grip** car.
-
-The **Balanced** car is still the high-nose racer.
+Original designs made in code for this game (`scripts/karts`, `src/game/podium`). The three racers from the 3dassets.dev pack that were used before are no longer part of it.
 
 ## City Circuit
 

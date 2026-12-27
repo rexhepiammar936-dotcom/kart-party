@@ -9,13 +9,13 @@ Built with plain JavaScript, Three.js and Vite, and hosted entirely on Cloudflar
 ## How to play
 
 1. Open the site on the computer connected to the TV. A room code and a QR code appear.
-2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour and a car, and taps **Join the grid**.
+2. Each player scans the QR code (or opens the address shown and types the code), enters a name, picks a colour, a kart and its handling, and taps **Join the grid**.
 3. Turn the phone sideways. Steer by tilting it like a steering wheel (tap **Centre** to set straight ahead) or switch to **Touch** in the top bar and steer by touching the left or right of the wheel area.
 4. On the TV, choose the track, laps, CPU level and items (everything else is under **More settings**), then click **Start race** (or press Enter). It works with 1, 2, 3 or 4 players; CPU racers take the empty spots.
 5. **Drive:** GAS, BRAKE (hold to reverse), steer. **Drift:** press DRIFT while turning at speed and keep holding. The sparks turn blue, then orange, then purple; let go for a mini-turbo boost. To switch the drift to the other side, keep holding DRIFT and steer firmly the other way. **Items:** drive through the floating ? boxes, then tap ITEM (above BRAKE on the phone). Hold BRAKE while tapping to throw a bomb backwards. Coins add 1% top speed each, up to 10. A player's very first race starts with a 5-second card that shows DRIFT and ITEM.
    **Stuck?** Press and hold **Hold to reset car** in the phone's top bar. The car goes back on the road a few metres behind, facing the right way, and can drive again after about a second. If you hold GAS and get nowhere, the TV counts down and resets the car by itself.
    **The finish:** when the first car finishes, "Race ends in 20" counts down on the TV and on every phone. The race closes at zero, or earlier when all players are done.
-6. **Results:** every finished race is saved online (names, times, best laps). See them at **`/results`** (for example `https://kart-party.rexhepiammar936.workers.dev/results`), with best laps and fastest races per track and the latest races. Records and personal bests are marked on the results screen and on the phone. On the phone, the **Results** button in the top bar opens them without leaving the controller (it is hidden during a race). The podium stays up for 20 seconds; after that: rematch (Enter on the TV, or DRIFT on a phone) or back to the lobby (Esc, or BRAKE on a phone).
+6. **Results:** every finished race is saved online (names, times, best laps). See them at **`/results`** (for example `https://kart-party.rexhepiammar936.workers.dev/results`), with best laps and fastest races per track and the latest races. Records and personal bests are marked on the results screen and on the phone. On the phone, the **Results** button in the top bar opens them without leaving the controller (it is hidden during a race). The podium stays up for 20 seconds; after that: race again (Enter on the TV, or DRIFT on a phone) or return to the lobby (Esc, or BRAKE on a phone).
 
 TV keys: `Esc` or `P` pause menu (resume, restart race, sound, return to lobby), `M` sound, `[` / `]` render scale (performance), `D` debug overlay (FPS, messages per second per player and in total, hours per day). Only the host can pause, from the TV's keyboard; phones then show "Paused".
 
@@ -63,9 +63,20 @@ Drive through a **?** box, then tap **ITEM**. Players further back get stronger 
 * **2 players:** side by side or stacked.
 * **Sound:** effects plus an engine hum for each player's car. `M` on the TV switches sound on or off.
 
-**On the phone:** pick a car type when joining, or later in ⚙ settings; it counts from the next race.
+**On the phone:** pick a colour, a kart and its handling when joining, or later in ⚙ settings; changes count from the next race.
 
-| Car | Top speed | Acceleration | Grip | Steering |
+| Kart (looks only) | Style |
+|---|---|
+| Clubman | Classic open-frame kart with the engine on show |
+| Ion | Futuristic wedge with covered wheels and twin thrusters |
+| Apex | Aerodynamic racer with a huge rear wing |
+| Duchess | 1950s racer with wire wheels and chrome pipes |
+| Boulder | Off-road monster with giant tyres and a roll cage |
+| Peanut | Small and round, with luggage on the back |
+
+Every kart drives the same. How it drives is the **handling** choice:
+
+| Handling | Top speed | Acceleration | Grip | Steering |
 |---|---|---|---|---|
 | ⚖️ Balanced | 100% | 100% | 100% | 100% |
 | ⚡ Speed | +6% | −6% | −20% | −8% |
@@ -75,7 +86,7 @@ Drive through a **?** box, then tap **ITEM**. Players further back get stronger 
 
 * It opens with a 3.5 s camera fly-over (`Enter` on the TV skips it).
 * Every player's view has a minimap, the current lap time and their best lap.
-* It ends on a podium with the top three.
+* It ends with a victory ceremony: the real karts land on the podium in 3rd, 2nd, 1st order, with trophies and a results table. CPU racers drive karts nobody picked.
 
 ## Documentation
 
@@ -84,6 +95,7 @@ Drive through a **?** box, then tap **ITEM**. Players further back get stronger 
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Local development, testing tilt on a real phone, GitHub + Cloudflare deployment, environment variables, admin password |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit, the message protocol, why the TV is authoritative |
 | [docs/BUDGET.md](docs/BUDGET.md) | Free-plan limits (date checked), the calculation and measured results |
+| [docs/KARTS.md](docs/KARTS.md) | The karts and the podium: how they are made and how to add one |
 | [docs/TESTING.md](docs/TESTING.md) | Test checklist with honest statuses |
 | [CREDITS.md](CREDITS.md) | Libraries, assets and licenses; inspiration |
 

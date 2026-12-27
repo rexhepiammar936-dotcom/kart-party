@@ -347,3 +347,17 @@ Tested with a real TV page, one real phone page and three simulated phones in he
 | Pause menu with Esc or P: resume, restart (same grid), sound, lobby, each risky choice asks first; race clock and cars stand still; phones say Paused; no browser popup | tested (browser) |
 | Phone top bar fits at 568×320, 667×375 and in portrait | tested (browser) |
 | Feel of all of this on real phones, countdown sound level | **needs manual test by you** |
+
+## New karts, podium ceremony and results
+
+| Item | Status |
+|---|---|
+| Six kart files: all parts near and far, wheels on the ground, size within the collision shape, under 30,000 triangles and 750 KB, pictures present | tested (unit tests) |
+| Kart and colour chosen on the phone appear in the lobby, race, podium and results; kept after changing them in settings | tested (browser, 4 phone pages; race and podium in screenshots) |
+| Driving unchanged | tested (physics files not touched; all physics and race tests pass) |
+| Ceremony: 3rd, 2nd, 1st land in order, trophies, WINNER screen, results card slides in | tested (stills of the running ceremony with 2, 3 and 4 players) |
+| Nothing overlaps or is cut: trophy and screen, stage and card, text in the card, 12-letter names | tested (measured at 8 window sizes from 900×900 to 3840×2160) |
+| Race again, return to lobby, next cup race; podium still can't be skipped for 20 s | tested (browser) |
+| No memory growth over rematches and a three-race cup; one WebGL context | tested (browser) |
+| Drawing cost, City, 4 players: 499 draw calls, 2.29 M triangles (before the new karts 532 and 2.20 M) | measured |
+| Look and feel on your TV and phones | **needs manual test by you** |
